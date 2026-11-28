@@ -34,6 +34,9 @@ extern "C"
 #endif
 
 extern u8 deviceID;
+// Set after the caddy list has been drawn on the LCD, so the drive front
+// is drawn again over it (main.cpp).
+extern volatile bool lcdDriveFrontDirty;
 
 static const u32 screenPosXCaddySelections = 240;
 static const u32 screenPosYCaddySelections = 280;
@@ -465,6 +468,7 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 			y += screenLCD->GetFontHeight();
 		}
 		screenLCD->SwapBuffers();
+		lcdDriveFrontDirty = true;
 	}
 #endif
 }

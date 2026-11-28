@@ -483,6 +483,15 @@ void CKernel::display_networkstat(void)
 {
 	char buf[256];
 	snprintf(buf, 255, "Network %s\n%s", (net_run ? "on" : "off"), (const char *)IPString);
+	// DisplayMessage clears the whole LCD. While a drive is being emulated
+	// only its status line is ever redrawn, so the message stayed until the
+	// image was left and chosen again. Only show it in the browser then.
+	extern EmulatingMode emulating;	// declared like this further down too
+	if (emulating != IEC_COMMANDS)
+	{
+		log("%s", buf);
+		return;
+	}
 	DisplayMessage(0, 24, true, buf, 0xffffffff, 0);
 }
 

@@ -75,6 +75,7 @@ EXIT_TYPE EmulateCMDHD(FileBrowser* fileBrowser);
 #include "logo.h"
 #include "ssd_logo.h"
 #include "version.h"
+#include "cmdui.h"
 
 static unsigned ctb, cta;
 
@@ -480,6 +481,20 @@ void UpdateLCD(const char* track, unsigned temperature)
 		}
 		else 
 #endif		
+		if (options.GetCMDUI() && 
+			(emulating == EMULATING_1541 || emulating == EMULATING_1581))
+		{
+			// Which device we answer as (SWAP 8/9) and write protection.
+			const char* wp = DriveImageWriteProtected() ? " WP" : "";
+			// ">8": a swap waiting for the computer to free the bus.
+			char pending[4] = "";
+			if (swapPendingTarget)
+				snprintf(pending, sizeof(pending), ">%u", (unsigned)swapPendingTarget);
+			if (options.DisplayTemperature())
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC", (unsigned)deviceID, pending, track, wp, temperature);
+			else
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)deviceID, pending, track, wp);
+		}
 		if (options.DisplayTemperature())
 			snprintf(tempBuffer, tempBufferSize, "%s %02dC", track, temperature);
 		else
@@ -496,8 +511,28 @@ void UpdateLCD(const char* track, unsigned temperature)
 			tempBuffer[pad] = ' ';
 		tempBuffer[cols] = 0;
 
-		screenLCD->PrintText(false, 0, lcdTrackRow * screenLCD->GetFontHeight(), tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
-		screenLCD->RefreshRows(lcdTrackRow, 1);
+		if (options.GetCMDUI() &&
+			(emulating == EMULATING_1541 || emulating == EMULATING_1581))
+		{
+			// Drive front: status on the top line, above the picture.
+			bool front = lcdDriveFrontPending;
+			if (front)
+			{
+				lcdDriveFrontPending = false;
+				DrawDriveFront();
+				lcdDriveFrontLED = iec_bus->OutputLED;
+			}
+			screenLCD->PrintText(false, 0, 0, tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
+			if (front)
+				screenLCD->RefreshScreen();
+			else
+				screenLCD->RefreshRows(0, 1);
+		}
+		else
+		{
+			screenLCD->PrintText(false, 0, lcdTrackRow * screenLCD->GetFontHeight(), tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
+			screenLCD->RefreshRows(lcdTrackRow, 1);
+		}
 
 		iec_bus->WaitMicroSeconds(100);
 #if not defined(EXPERIMENTALZERO)
@@ -1244,6 +1279,12 @@ void CheckAutoMountImage(EXIT_TYPE reset_reason , FileBrowser* fileBrowser)
 
 void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
+// The front panel layout replaces the browser's disk swapping buttons.
+static inline bool PanelLayout() 
+{ 
+	return options.GetCMDUI() && (options.GetCMDHDButtonExit() < 5);
+}
+
 EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 {
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
@@ -1423,10 +1464,40 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 #endif
 		inputMappings->CheckButtonsEmulationMode();
 
-		bool exitEmulation = inputMappings->Exit();
+		bool exitEmulation;
+		bool panelNextDisk = false;
+		if (PanelLayout())
+		{
+			// Same as the CMD HD: only the exit button leaves, ENTER does not.
+			// Held for a second it inserts the next selected image instead.
+			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO)
+			exitEmulation |= inputMappings->KeyboardEscape();
+#endif
+		}
+		else
+			exitEmulation = inputMappings->Exit();
 		bool exitDoAutoLoad = inputMappings->AutoLoad();
 
-		// We have now output so HERE is where the next phi2 cycle starts.
+		{
+			if (options.GetCMDUI() && PanelButtons(false))
+			{
+				// The 1541 ROM only reads its device number at reset.
+				pi1541.Reset();
+				pi1541.SetDeviceID(deviceID);
+				pi1541.m6502.Reset();
+				for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
+				{
+					iec_bus->ReadEmulationMode1541();
+					pi1541.m6502.SYNC();
+					pi1541.m6502.Step();
+					pi1541.Update();
+				}
+				continue;
+			}
+		}
+
+ 		// We have now output so HERE is where the next phi2 cycle starts.
 		pi1541.Update();
 
 
@@ -1517,8 +1588,11 @@ extern int mount_new;
 
 		if (numberOfImages > 1)
 		{
-			bool nextDisk = inputMappings->NextDisk();
-			bool prevDisk = inputMappings->PrevDisk();
+			// With the front panel layout the buttons are taken, so: PAGE UP /
+			// PAGE DOWN on a keyboard, or the exit button held (next image).
+			// (prevDisk is the one that goes to the next image in the caddy.)
+			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
+			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
 			if (nextDisk)
 			{
 				pi1541.drive.Insert(diskCaddy.PrevDisk());
@@ -1565,9 +1639,13 @@ extern int mount_new;
 }
 
 #if defined(PI1581SUPPORT)
+void F81Reset();
+int F81Format(char* text, int size);
+
 EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 {
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
+	F81Reset();
 	bool oldLED = false;
 	unsigned ctBefore = 0;
 	unsigned ctAfter = 0;
@@ -1690,8 +1768,30 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		inputMappings->CheckButtonsEmulationMode();
 
 		bool exitEmulation = inputMappings->Exit();
+		bool panelNextDisk = false;
+		if (PanelLayout())
+		{
+			// Same as the CMD HD: only the exit button leaves, ENTER does not.
+			// Held for a second it inserts the next selected image instead.
+			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO)
+			exitEmulation |= inputMappings->KeyboardEscape();
+#endif
+		}
+		else
+			exitEmulation = inputMappings->Exit();
 		bool exitDoAutoLoad = inputMappings->AutoLoad();
 
+		{
+			if (options.GetCMDUI() && PanelButtons(true))
+			{
+				// The 1581 ROM only reads its device number at reset.
+				pi1581.Reset();
+				pi1581.SetDeviceID(deviceID);
+				pi1581.m6502.Reset();
+				continue;
+			}
+		}
 
 		bool reset = iec_bus->IsReset();
 		if (reset)
@@ -1766,8 +1866,11 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 
 		if (numberOfImages > 1)
 		{
-			bool nextDisk = inputMappings->NextDisk();
-			bool prevDisk = inputMappings->PrevDisk();
+			// With the front panel layout the buttons are taken, so: PAGE UP /
+			// PAGE DOWN on a keyboard, or the exit button held (next image).
+			// (prevDisk is the one that goes to the next image in the caddy.)
+			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
+			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
 			if (nextDisk)
 			{
 				pi1581.Insert(diskCaddy.PrevDisk());
@@ -1811,6 +1914,25 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		}
 
 	}
+#ifdef FOR_DEBUGGING	
+	// Fast serial diagnostics (not for merging): read pi1581-diag.txt on a PC.
+	{
+		static char text[600000];
+		int n = F81Format(text, sizeof(text));
+		if (n > (int)sizeof(text)) n = sizeof(text);
+		FIL fp;
+		UINT written;
+#if defined(__CIRCLE__)
+		if (f_open(&fp, "SD:/pi1581-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+#else
+		if (f_open(&fp, "pi1581-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+#endif
+		{
+			f_write(&fp, text, n, &written);
+			f_close(&fp);
+		}
+	}
+#endif /* FOR_DEBUGGING */	
 	return exitReason;
 }
 #endif
@@ -1888,6 +2010,12 @@ void __not_in_flash_func(emulator)(void)
 					switch (updateAction)
 					{
 						case IEC_Commands::RESET:
+							// undo a SWAP 8/9: the reset moved the others back
+							if (deviceID != (u8)options.GetDeviceID())
+							{
+								GlobalSetDeviceID((u8)options.GetDeviceID());
+								fileBrowser->ShowDeviceAndROM();
+							}
 							if (options.GetOnResetChangeToStartingFolder())
 								fileBrowser->DisplayRoot();
 							iec_bus->Reset();
@@ -2029,12 +2157,35 @@ extern int mount_new;
 			}
 			else
 			{
+				// Browse mode is off: stay silent on the bus, as if the drive
+				// were switched off, until an image is chosen. The buttons are
+				// only sampled by ReadBrowseMode, which SimulateIECUpdate would
+				// normally call, so do it here or they never respond. Auto
+				// mounting has to happen here as well for the same reason.
+				CheckAutoMountImage(exitReason, fileBrowser);
+				bool wasReset = false;
 				while (emulating == IEC_COMMANDS)
 				{
+					iec_bus->ReadBrowseMode();
+					bool inReset = iec_bus->IsReset();
+					if (wasReset && !inReset)
+					{
+						// The reset put the other drives back on their own
+						// numbers: undo a SWAP 8/9 here too.
+						if (deviceID != (u8)options.GetDeviceID())
+						{
+							GlobalSetDeviceID((u8)options.GetDeviceID());
+							fileBrowser->ShowDeviceAndROM();
+						}
+						if (options.GetOnResetChangeToStartingFolder())
+							fileBrowser->DisplayRoot();
+						CheckAutoMountImage(EXIT_RESET, fileBrowser);
+					}
+					wasReset = inReset;
 #if defined(__CIRCLE__)
-extern char mount_img[256];
-extern char mount_path[256];
-extern int mount_new;
+					extern char mount_img[256];
+					extern char mount_path[256];
+					extern int mount_new;
 					FILINFO fi;
 					if (mount_new)
 					{
@@ -2053,7 +2204,7 @@ extern int mount_new;
 						else
 						{
 							DEBUG_LOG("%s: mount_path '%s' has no drive specifier!", __FUNCTION__, mount_path);
-						}	
+						}
 						if (f_chdir(mount_path) != FR_OK)
 							DEBUG_LOG("%s: chdir to '%s' failed", __FUNCTION__, mount_path);
 						else if (mount_new == 1)
@@ -2076,14 +2227,14 @@ extern int mount_new;
 								}
 							}
 						}
-						else if (mount_new == 2)/* .LST */
+						else if (mount_new == 2) /* .LST */
 						{
 							fileBrowser->FolderChanged();
 							fileBrowser->SelectLST(mount_img);
 							if (fileBrowser->SelectLST(mount_img))
 								fileBrowser->SetSelectionsMade(true);
 						}
-						mount_new = 0;						
+						mount_new = 0;
 					}
 #endif
 					fileBrowser->Update();
@@ -2095,6 +2246,7 @@ extern int mount_new;
 		}
 		else
 		{
+			const bool leftDrive = (emulating == EMULATING_1541 || emulating == EMULATING_1581);
 			if (emulating == EMULATING_1541)
 				exitReason = Emulate1541(fileBrowser);
 #if defined(PI1581SUPPORT)
@@ -2104,12 +2256,62 @@ extern int mount_new;
 #if defined(CMDHD_SUPPORT)
 			else if (emulating == EMULATING_CMDHD)
 			{
+				cmdhdOwnDevice = 0;
 				exitReason = EmulateCMDHD(fileBrowser);
+				u8 hdNow = piCMDHD.GetDeviceNumber();	// before Eject, from HDOS's RAM
 				piCMDHD.Eject();
 				fileBrowser->SetSelectedDHD(nullptr, false);
+				// Leaving the CMD HD after one of its SWAPs: the other drive
+				// has the HD's number. Give it its own back, as for our own
+				// swap below - unless a bus reset already did.
+				u8 hdOwn = cmdhdOwnDevice;
+				if (exitReason != EXIT_RESET && hdOwn && hdNow >= 4 && hdNow != 30 && hdNow != hdOwn
+					&& IECSetupHardware())
+				{
+					SWAPLOG("[left the CMD HD on %u (its own number %u): the drive on %u gets %u back]\r\n",
+						(unsigned)hdNow, (unsigned)hdOwn, (unsigned)hdOwn, (unsigned)hdNow);
+					for (int i = 0; i < 40; ++i)
+					{
+						if (MoveOtherDrive(hdOwn, hdNow) || !swapBusy)
+							break;
+						IECDelayUs(50000);
+					}
+				}
 			}
 #endif
 			DEBUG_LOG("Exited emulation %d\r\n", exitReason);
+			SWAPLOG("[left emulation, reason %d (%s), device %u]\r\n", (int)exitReason,
+				exitReason == EXIT_RESET ? "bus reset" : exitReason == EXIT_KEYBOARD ? "exit button" : "other",
+				(unsigned)deviceID);
+			// A bus reset puts the other drives back on their own numbers,
+			// so undo a SWAP 8 as well or two drives answer as 8.
+			if (exitReason == EXIT_RESET && deviceID != (u8)options.GetDeviceID())
+			{
+				GlobalSetDeviceID((u8)options.GetDeviceID());
+				SWAPLOG("  swap undone, back to %u\r\n", (unsigned)deviceID);
+			}
+			else if (leftDrive && deviceID != (u8)options.GetDeviceID())
+			{
+				// Our drive goes away (another image, the CMD HD, the browser):
+				// like switching a drive off, so give the other drive its
+				// number back - otherwise it stays on ours and nothing is on
+				// 8. If the computer holds the bus, keep trying for 2s.
+				const u8 own = (u8)options.GetDeviceID();
+				SWAPLOG("  leaving the drive: undoing the swap\r\n");
+				for (int i = 0; i < 40 && deviceID != own; ++i)
+				{
+					DriveSwapRaw(deviceID);	// the drive on our own number takes its number back
+					if (deviceID == own || !swapBusy)
+						break;
+					IECDelayUs(50000);
+				}
+				if (deviceID != own)
+				{
+					SWAPLOG("  could not give the number back, the other drive stays put\r\n");
+					GlobalSetDeviceID(own);
+				}
+			}
+			SwapLogWrite();
 #ifdef HEAP_DEBUG
 			CMemorySystem::DumpStatus();
 #endif	

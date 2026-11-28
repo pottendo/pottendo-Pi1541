@@ -176,6 +176,8 @@ public:
 	//bool GetDRQPin() const { return ; } // This active high output indicates that the Data Register is full(on a Read) or empty(on a Write operation).
 	bool GetWPRTPin() const; // active low
 	void SetWPRTPin(bool value); // active low
+	// The mounted disk is write protected (WRITE PROTECT button).
+	void SetWriteProtect(bool value) { writeProtectAsserted = value; }
 
 	inline unsigned int GetCurrentTrack() const { return currentTrack; }
 

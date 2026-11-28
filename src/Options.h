@@ -62,6 +62,7 @@ public:
 	inline unsigned int GetCMDHDLcdLamps() const { return CMDHDLcdLamps; }
 	inline unsigned int GetCMDHDHalfCycle() const { return CMDHDHalfCycle; }
 	inline unsigned int GetCMDHDTimingFix() const { return CMDHDTimingFix; }
+	inline unsigned int GetCMDUI(void) const { return CMDUI; }
 #endif	
 	const char* GetRomName(int index) const;
 	const char* GetRomName1581() const;
@@ -256,6 +257,7 @@ private:
 	u8 CMDHDButtonReset;
 	u8 CMDHDButtonExit;
 	char ROMNameCMDHD[256];
+	unsigned int CMDUI;
 #endif 
 	char starFileName[256];
 	char C128BootSectorName[256];

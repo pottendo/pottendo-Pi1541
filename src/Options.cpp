@@ -173,6 +173,7 @@ Options::Options(void)
 	, CMDHDButtonWP(3)
 	, CMDHDButtonReset(4)
 	, CMDHDButtonExit(5)
+	, CMDUI(0)
 #endif			
 	, rotaryEncoderEnable(0) //ROTARY:
 	, rotaryEncoderInvert(0) //ROTARY:
@@ -270,6 +271,7 @@ void Options::Process(char* buffer)
 		ELSE_CHECK_DECIMAL_OPTION(CMDHDButtonWP)
 		ELSE_CHECK_DECIMAL_OPTION(CMDHDButtonReset)
 		ELSE_CHECK_DECIMAL_OPTION(CMDHDButtonExit)
+		ELSE_CHECK_DECIMAL_OPTION(CMDUI)
 #endif
 		ELSE_CHECK_DECIMAL_OPTION(deviceID)
 		ELSE_CHECK_DECIMAL_OPTION(onResetChangeToStartingFolder)
