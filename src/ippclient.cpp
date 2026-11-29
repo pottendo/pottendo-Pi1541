@@ -347,9 +347,11 @@ bool IPPClient::Print(const char *out_buf, size_t blen)
     {
         ipp_cmd.insert(ipp_cmd.end(), attr.get_binr().begin(), attr.get_binr().end());
     }
+    char *conn = "close";
 #ifdef PRINT_DEBUG    
     DEBUG_LOG("%s: print job attributes: ", __FUNCTION__);
     hexdump(ipp_cmd.data(), ipp_cmd.size());
+    conn = "keep-alive";
 #endif
     std::string ipp_req = 
         "POST /ipp/print HTTP/1.1"
@@ -432,8 +434,8 @@ bool IPPClient::Print(const char *out_buf, size_t blen)
         DEBUG_LOG("%s: printing successful", __FUNCTION__);
     else
         DEBUG_LOG("%s: print-job failed: %d", __FUNCTION__, job_state);
-#endif        
     // close connection
     GetAttributes(pBuffer, nMaxSize, hlen, bl, 0x0b, nullptr, "close"); // Ignore result
+#endif        
     return true;
 }
