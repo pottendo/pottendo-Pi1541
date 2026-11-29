@@ -123,6 +123,10 @@ ChargenFont = chargen		// 8 bit font file
 
 // Show the front panel lamps on the I2C LCD/OLED (1 = on, the default)
 CMDHDLcdLamps = 1
+// Half-cycle pacing for bit-banged turbos (GEOS 128, Wheels 128). 0 = off
+CMDHDHalfCycle = 0
+// Catch up short overruns and skip housekeeping in turbo code. 0 = off
+CMDHDTimingFix = 1
 
 // Front panel buttons. The real CMD HD has four: SWAP 8, SWAP 9,
 // WRITE PROTECT and RESET. Button 5 exits emulation (not a CMD HD function).

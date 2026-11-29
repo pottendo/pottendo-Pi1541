@@ -345,7 +345,6 @@ The following options control new functions available:
 | PrinterDriver | string | mps803,mps082,mps801,nl10,petlp | mps803 | outputs pdf or postscript(petlp) in spooldirectory|
 | PrinterSound | 0 or 1 | enable DMA sound output on the Pi's 3.5mm jack | 0 ||
 | PrinterName | ipp-uri | enables direct printing when specifying a printer name or its IP address prefixed with `ipps://` or `ipp://`|| `ipps://` should work for modern printers |
-| CMDUI | 0 or 1 | enables alternative UI via buttons | 0 ||
 | TZ          | e.g. 2.0 | set the timezone relative to UTC, CEST = 2.0, NewYork/US = -5.0, Delhi/In = 5.5 |2.0||
 | netEthernet | 0, 1, 2 | enable Ethernet network: 0: no network, 1: enable at startup, 2: configure but don't start (use ENTER longpress to enable later) |0||
 | netWifi     | 0, 1, 2 | enable WiFi network: 0: no network, 1: enable at startup, 2: configure but don't start (use WebUI to enable later) |0||
@@ -359,6 +358,12 @@ The following options control new functions available:
 | headLess    | 0 or 1 | obsolete, same as DisableHDMI: disable/enable HDMI output |0||
 
 Refer to PiCMDs documentation for CMD-HD specific options, see also in the provided `options.txt`.
+Here a few more beyond the original CMD-HD:
+| Option      | Value  | Purpose                                  |Default|Comment |
+| ----------- | ------ | ---------------------------------------- |--------|--------|
+| CMDHDHalfCycle | 0 or 1 | Half-cycle pacing for bit-banged turbos (GEOS 128, Wheels 128). 0 = off | 0 ||
+| CMDHDTimingFix | 0 or 1 | Catch up short overruns and skip housekeeping in turbo code. 0 = off | 0 ||
+| CMDUI | 0 or 1 | enables alternative UI via buttons | 0 ||
 
 Here a snippet one can add to his `options.txt`:
 ```
