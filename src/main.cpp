@@ -668,6 +668,39 @@ void UpdateLCDLamps(void)
 	core0RefreshingScreen.Release();
 #endif
 }
+
+void lcd_show_drive(bool &refreshLCDStatusDisplay)
+{
+	// The 1541/1581 status line shows the device number (it changes
+	// with SWAP 8/9) and WP while the image is write protected.
+	static u8 oldShownDevice = 0;
+	static bool oldShownWP = false;
+	static EmulatingMode oldShownMode = IEC_COMMANDS;
+	if (options.GetCMDUI() &&
+		(emulating == EMULATING_1541 || emulating == EMULATING_1581))
+	{
+		// Draw the drive front when emulation starts and again
+		// whenever the caddy list has been drawn over it.
+		if (emulating != oldShownMode || lcdDriveFrontDirty)
+		{
+			lcdDriveFrontDirty = false;
+			lcdDriveFrontPending = true;
+			refreshLCDStatusDisplay = true;
+		}
+		bool wp = DriveImageWriteProtected();
+		static u8 oldShownPending = 0;
+		if (deviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
+		{
+			oldShownDevice = deviceID;
+			oldShownWP = wp;
+			oldShownPending = swapPendingTarget;
+			refreshLCDStatusDisplay = true;
+		}
+		UpdateDriveFrontLED();
+	}
+	oldShownMode = emulating;
+}
+
 #endif /* CMDHD_SUPPORT */
 
 // This runs on core0 and frees up core1 to just run the emulator.
@@ -970,7 +1003,7 @@ void UpdateScreen(void *ip)
 				snprintf(tempBufferTrack, tempBufferTrackSize, "%02d.%d", (oldTrack >> 1) + 1, oldTrack & 1 ? 5 : 0);
 				if (options.HDMIDisplayIECActivity())
 					screen->PrintText(false, 20 * 8, y, tempBufferTrack, textColour, bgColour);
-				//refreshUartStatusDisplay = true;
+				//refreshUartStatusDisplay = true;refreshLCDStatusDisplay
 				refreshLCDStatusDisplay = true;
 			}
 		}
@@ -1090,37 +1123,8 @@ void UpdateScreen(void *ip)
 			// and set which row that line uses.
 			UpdateLCDLamps();
 #endif
-			// The 1541/1581 status line shows the device number (it changes
-			// with SWAP 8/9) and WP while the image is write protected.
-			{
-				static u8 oldShownDevice = 0;
-				static bool oldShownWP = false;
-				static EmulatingMode oldShownMode = IEC_COMMANDS;
-				if (options.GetCMDUI() &&
-				 	(emulating == EMULATING_1541 || emulating == EMULATING_1581))
-				{
-					// Draw the drive front when emulation starts and again
-					// whenever the caddy list has been drawn over it.
-					if (emulating != oldShownMode || lcdDriveFrontDirty)
-					{
-						lcdDriveFrontDirty = false;
-						lcdDriveFrontPending = true;
-						refreshLCDStatusDisplay = true;
-					}
-					bool wp = DriveImageWriteProtected();
-					static u8 oldShownPending = 0;
-					if (deviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
-					{
-						oldShownDevice = deviceID;
-						oldShownWP = wp;
-						oldShownPending = swapPendingTarget;
-						refreshLCDStatusDisplay = true;
-					}
-					UpdateDriveFrontLED();
-				}
-				oldShownMode = emulating;
-			}
-			if (caddyIndexChangedTimer == 0)
+			lcd_show_drive(refreshLCDStatusDisplay);
+if (caddyIndexChangedTimer == 0)
 			{
 #if defined(CMDHD_SUPPORT)
 				// The lamps go first: they own the rows above the track line

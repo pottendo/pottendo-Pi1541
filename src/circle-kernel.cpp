@@ -487,7 +487,7 @@ void CKernel::display_networkstat(void)
 	// only its status line is ever redrawn, so the message stayed until the
 	// image was left and chosen again. Only show it in the browser then.
 	extern EmulatingMode emulating;	// declared like this further down too
-	if (emulating != IEC_COMMANDS)
+	if (options.GetCMDUI() && (emulating != IEC_COMMANDS))
 	{
 		log("%s", buf);
 		return;
@@ -788,11 +788,13 @@ void CKernel::lcd_showheadless(void)
 	extern EmulatingMode emulating;
 	extern void UpdateLCDLamps(void);
 	extern void UpdateLCD(const char *track, unsigned temp);
-
-	if (emulating == EMULATING_CMDHD)
+	extern void lcd_show_drive(bool &refreshLCDStatusDisplay);
+	bool d = false;
+	if ((emulating == EMULATING_CMDHD) ||
+		(options.GetCMDUI() && ((emulating == EMULATING_1541) || (emulating == EMULATING_1581))))
 	{
-
 		UpdateLCDLamps();
+		lcd_show_drive(d);
 		UpdateLCD(nullptr, temp / 1000);
 		return;
 	}
