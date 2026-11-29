@@ -98,7 +98,7 @@ void DrawDriveFront()
 bool lcdDriveFrontLED;
 
 // Called from the display loop: follow the drive LED.
-static void UpdateDriveFrontLED()
+void UpdateDriveFrontLED()
 {
 	if (!screenLCD || lcdDriveFrontPending)
 		return;
@@ -159,19 +159,29 @@ bool PanelExitButton(bool canSwapDisk, bool& nextDisk)
 		(int)b != InputMappings::INPUT_BUTTON_DOWN)
 		iec_bus->UpdateButton(b);
 	bool now = iec_bus->GetInputButton(b);
-	u32 t = read32(ARM_SYSTIMER_CLO);
+	// This runs once per emulated microsecond: with the button up (nearly
+	// always) do no more than the plain release check did, and only read
+	// the system timer while it is held. (With a timer read on every cycle
+	// .d64 directories stopped after the first line; suspected: the 1541
+	// loop no longer fitting in its microsecond.)
+	if (!now && !prev)
+		return false;
 	bool exit = false;
-	if (now && !prev)
+	if (now)
 	{
-		since = t;
-		consumed = false;
+		u32 t = read32(ARM_SYSTIMER_CLO);
+		if (!prev)
+		{
+			since = t;
+			consumed = false;
+		}
+		else if (!consumed && canSwapDisk && (t - since) >= 1000000)
+		{
+			nextDisk = true;
+			consumed = true;
+		}
 	}
-	if (now && !consumed && canSwapDisk && (t - since) >= 1000000)
-	{
-		nextDisk = true;
-		consumed = true;
-	}
-	if (!now && prev && !consumed)
+	else if (!consumed)		// released
 		exit = true;
 	prev = now;
 	return exit;
@@ -370,9 +380,8 @@ enum SwapResult { SWAP_OK, SWAP_NO_DEVICE, SWAP_FAILED, SWAP_BUSY };
 // Swap diagnostics (not for merging): swap-diag.txt on leaving emulation.
 char swapLog[8192];
 int swapLogLen;
-#define SWAPLOG(...) \
-	do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); } while (0)
 
+#ifdef LOGSWAP
 void SwapLogWrite()
 {
 	if (swapLogLen == 0)
@@ -386,6 +395,7 @@ void SwapLogWrite()
 	}
 	swapLogLen = 0;
 }
+#endif
 
 static SwapResult IECSendCommand(u8 device, const u8* cmd, int len)
 {

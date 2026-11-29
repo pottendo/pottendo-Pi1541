@@ -495,7 +495,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 			else
 				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)deviceID, pending, track, wp);
 		}
-		if (options.DisplayTemperature())
+		else if (options.DisplayTemperature())
 			snprintf(tempBuffer, tempBufferSize, "%s %02dC", track, temperature);
 		else
 			snprintf(tempBuffer, tempBufferSize, "%s", track);
@@ -712,7 +712,7 @@ void UpdateScreen(void *ip)
 	unsigned temperature = 0;
 
 	const long int tempBufferTrackSize = 16;
-	char tempBufferTrack[tempBufferTrackSize];
+	char tempBufferTrack[tempBufferTrackSize] = "18.0";	// shown before the first track change
 
 	top = screenHeight - height / 2;
 	bottom = screenHeight - 1;
@@ -1022,6 +1022,14 @@ void UpdateScreen(void *ip)
 			// point of showing it - so ask for the refresh ourselves.
 			static u8 oldDeviceNumber = 0xff;
 			u8 deviceNumber = piCMDHD.GetDeviceNumber();
+			// Remember the number the HD came up with, so that leaving the CMD
+			// HD after one of its SWAPs can give the other drive its number
+			// back (main loop). 30 is the boot ROM, not HDOS.
+			if (emulating == EMULATING_CMDHD)
+			{
+				if (cmdhdOwnDevice == 0 && deviceNumber >= 4 && deviceNumber != 30)
+					cmdhdOwnDevice = deviceNumber;
+			}
 			if (deviceNumber != oldDeviceNumber)
 			{
 				oldDeviceNumber = deviceNumber;
@@ -1082,9 +1090,39 @@ void UpdateScreen(void *ip)
 			// and set which row that line uses.
 			UpdateLCDLamps();
 #endif
+			// The 1541/1581 status line shows the device number (it changes
+			// with SWAP 8/9) and WP while the image is write protected.
+			{
+				static u8 oldShownDevice = 0;
+				static bool oldShownWP = false;
+				static EmulatingMode oldShownMode = IEC_COMMANDS;
+				if (options.GetCMDUI() &&
+				 	(emulating == EMULATING_1541 || emulating == EMULATING_1581))
+				{
+					// Draw the drive front when emulation starts and again
+					// whenever the caddy list has been drawn over it.
+					if (emulating != oldShownMode || lcdDriveFrontDirty)
+					{
+						lcdDriveFrontDirty = false;
+						lcdDriveFrontPending = true;
+						refreshLCDStatusDisplay = true;
+					}
+					bool wp = DriveImageWriteProtected();
+					static u8 oldShownPending = 0;
+					if (deviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
+					{
+						oldShownDevice = deviceID;
+						oldShownWP = wp;
+						oldShownPending = swapPendingTarget;
+						refreshLCDStatusDisplay = true;
+					}
+					UpdateDriveFrontLED();
+				}
+				oldShownMode = emulating;
+			}
 			if (caddyIndexChangedTimer == 0)
 			{
-#if defined(CMDHD_SUPPORT)				
+#if defined(CMDHD_SUPPORT)
 				// The lamps go first: they own the rows above the track line
 				// and set which row that line uses.
 				UpdateLCDLamps();
@@ -1282,7 +1320,7 @@ void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour,
 // The front panel layout replaces the browser's disk swapping buttons.
 static inline bool PanelLayout() 
 { 
-	return options.GetCMDUI() && (options.GetCMDHDButtonExit() < 5);
+	return (options.GetCMDUI() && (options.GetCMDHDButtonExit() < 5));
 }
 
 EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
@@ -1497,7 +1535,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 			}
 		}
 
- 		// We have now output so HERE is where the next phi2 cycle starts.
+		// We have now output so HERE is where the next phi2 cycle starts.
 		pi1541.Update();
 
 
@@ -1767,7 +1805,7 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 #endif
 		inputMappings->CheckButtonsEmulationMode();
 
-		bool exitEmulation = inputMappings->Exit();
+		bool exitEmulation;
 		bool panelNextDisk = false;
 		if (PanelLayout())
 		{

@@ -10,11 +10,18 @@ bool IECSetupHardware(void);
 bool MoveOtherDrive(u8 from, u8 to);
 void IECDelayUs(u32 us);
 bool DriveSwapRaw(u8 target);
-void SwapLogWrite(void);
 void GlobalSetDeviceID(u8 id);
+void UpdateDriveFrontLED(void);
 
+/* #define LOGSWAP 1*/
+#ifdef LOGSWAP
 #define SWAPLOG(...) \
 	do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); } while (0)
+void SwapLogWrite(void);
+#else
+#define SWAPLOG(...)
+#define SwapLogWrite()
+#endif
 
 extern volatile u8 swapPendingTarget;	// SWAP waiting for a free bus
 extern volatile bool lcdDriveFrontDirty;
