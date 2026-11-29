@@ -15,7 +15,8 @@
 // 
 // You should have received a copy of the GNU General Public License
 // along with Pi1541. If not, see <http://www.gnu.org/licenses/>.
-
+#include "defs.h"
+#if defined (PI1581SUPPORT)
 #include "m8520.h"
 #include <stdio.h>
 
@@ -465,7 +466,7 @@ unsigned char m8520::Read(unsigned int address)
 		// Since a carry from one stage to the next can occur at any time with respect to a	read operation, a latching function is included to keep all Time of Day information constant during a read sequence.
 		// All TOD registers latch on a read of MSB event and remain latched until after a read of LSB Event.
 		// The TOD clock continues to count when the output registers are latched.
-		// If only one register is to be read, there is no carry problem and the register can be read “on the fly", provided that any read of MSB Event is followed by a read of LSB Event to disable the latching.
+		// If only one register is to be read, there is no carry problem and the register can be read ï¿½on the fly", provided that any read of MSB Event is followed by a read of LSB Event to disable the latching.
 		case EVENT_LSB:
 			value = (unsigned char)(TODLatch);
 		break;
@@ -913,3 +914,4 @@ int m8520::DiagDescribe(char* out, int len) const
 		timerAActive ? "running" : "stopped", timerAOneShot ? "oneshot" : "continuous",
 		(unsigned)ICRData, (unsigned)ICRMask);
 }
+#endif /* PI1581SUPPORT */

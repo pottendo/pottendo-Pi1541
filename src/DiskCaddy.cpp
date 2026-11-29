@@ -34,9 +34,14 @@ extern "C"
 #endif
 
 extern u8 deviceID;
+
+#if !defined (CMDHD_SUPPORT)
+bool lcdDriveFrontDirty = false; // just a dummy to make the linker happy
+#else
 // Set after the caddy list has been drawn on the LCD, so the drive front
 // is drawn again over it (main.cpp).
 extern volatile bool lcdDriveFrontDirty;
+#endif
 
 static const u32 screenPosXCaddySelections = 240;
 static const u32 screenPosYCaddySelections = 280;

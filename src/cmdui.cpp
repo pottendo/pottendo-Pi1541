@@ -16,9 +16,8 @@
 // You should have received a copy of the GNU General Public License
 // along with Pi1541. If not, see <http://www.gnu.org/licenses/>.
 
-#include <string.h>
-#include <strings.h>
 #include "defs.h"
+#if defined (CMDHD_SUPPORT)
 #if defined(__CIRCLE__) 
 #include "circle-kernel.h"
 #include "circle-types.h"
@@ -734,3 +733,4 @@ bool PanelButtons(bool is1581)
 	}
 	return reset;
 }
+#endif /* CMDHD_SUPPORT */

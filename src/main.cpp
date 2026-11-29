@@ -480,7 +480,8 @@ void UpdateLCD(const char* track, unsigned temperature)
 			//DEBUG_LOG("%s: CMD HD boot ROM answering, front panel mode %d\n", __FUNCTION__, piCMDHD.GetFrontPanelMode());
 		}
 		else 
-#endif		
+#endif
+#if defined(CMDHD_SUPPORT)
 		if (options.GetCMDUI() && 
 			(emulating == EMULATING_1541 || emulating == EMULATING_1581))
 		{
@@ -495,7 +496,9 @@ void UpdateLCD(const char* track, unsigned temperature)
 			else
 				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)deviceID, pending, track, wp);
 		}
-		else if (options.DisplayTemperature())
+		else 
+#endif		
+		if (options.DisplayTemperature())
 			snprintf(tempBuffer, tempBufferSize, "%s %02dC", track, temperature);
 		else
 			snprintf(tempBuffer, tempBufferSize, "%s", track);
@@ -511,6 +514,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 			tempBuffer[pad] = ' ';
 		tempBuffer[cols] = 0;
 
+#if defined(CMDHD_SUPPORT)
 		if (options.GetCMDUI() &&
 			(emulating == EMULATING_1541 || emulating == EMULATING_1581))
 		{
@@ -529,6 +533,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 				screenLCD->RefreshRows(0, 1);
 		}
 		else
+#endif		
 		{
 			screenLCD->PrintText(false, 0, lcdTrackRow * screenLCD->GetFontHeight(), tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
 			screenLCD->RefreshRows(lcdTrackRow, 1);
@@ -669,6 +674,7 @@ void UpdateLCDLamps(void)
 #endif
 }
 
+#if defined(CMDHD_SUPPORT)
 void lcd_show_drive(bool &refreshLCDStatusDisplay)
 {
 	// The 1541/1581 status line shows the device number (it changes
@@ -700,6 +706,7 @@ void lcd_show_drive(bool &refreshLCDStatusDisplay)
 	}
 	oldShownMode = emulating;
 }
+#endif /* not EXPERMIENTALZERO */
 
 #endif /* CMDHD_SUPPORT */
 
@@ -1122,8 +1129,8 @@ void UpdateScreen(void *ip)
 			// The lamps go first: they own the rows above the track line
 			// and set which row that line uses.
 			UpdateLCDLamps();
-#endif
 			lcd_show_drive(refreshLCDStatusDisplay);
+#endif /* not EXPERIMENTALZERO */
 if (caddyIndexChangedTimer == 0)
 			{
 #if defined(CMDHD_SUPPORT)
@@ -1321,11 +1328,13 @@ void CheckAutoMountImage(EXIT_TYPE reset_reason , FileBrowser* fileBrowser)
 
 void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
+#if defined(CMDHD_SUPPORT)
 // The front panel layout replaces the browser's disk swapping buttons.
 static inline bool PanelLayout() 
 { 
 	return (options.GetCMDUI() && (options.GetCMDHDButtonExit() < 5));
 }
+#endif
 
 EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 {
@@ -1508,19 +1517,22 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 
 		bool exitEmulation;
 		bool panelNextDisk = false;
+
+#if defined(CMDHD_SUPPORT)
 		if (PanelLayout())
 		{
 			// Same as the CMD HD: only the exit button leaves, ENTER does not.
 			// Held for a second it inserts the next selected image instead.
 			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
-#if not defined(EXPERIMENTALZERO)
+#if not defined(EXPERIMENTALZERO) // review later
 			exitEmulation |= inputMappings->KeyboardEscape();
 #endif
 		}
 		else
+#endif
 			exitEmulation = inputMappings->Exit();
 		bool exitDoAutoLoad = inputMappings->AutoLoad();
-
+#if defined(CMDHD_SUPPORT)
 		{
 			if (options.GetCMDUI() && PanelButtons(false))
 			{
@@ -1538,7 +1550,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 				continue;
 			}
 		}
-
+#endif
 		// We have now output so HERE is where the next phi2 cycle starts.
 		pi1541.Update();
 
@@ -1630,11 +1642,16 @@ extern int mount_new;
 
 		if (numberOfImages > 1)
 		{
+#if !defined (CMDHD_SUPPORT)
+			bool nextDisk = inputMappings->NextDisk();
+			bool prevDisk = inputMappings->PrevDisk();
+#else
 			// With the front panel layout the buttons are taken, so: PAGE UP /
 			// PAGE DOWN on a keyboard, or the exit button held (next image).
 			// (prevDisk is the one that goes to the next image in the caddy.)
 			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
 			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
+#endif
 			if (nextDisk)
 			{
 				pi1541.drive.Insert(diskCaddy.PrevDisk());
@@ -1811,19 +1828,21 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 
 		bool exitEmulation;
 		bool panelNextDisk = false;
+#if defined(CMDHD_SUPPORT)
 		if (PanelLayout())
 		{
 			// Same as the CMD HD: only the exit button leaves, ENTER does not.
 			// Held for a second it inserts the next selected image instead.
 			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
-#if not defined(EXPERIMENTALZERO)
+#if not defined(EXPERIMENTALZERO) // review later
 			exitEmulation |= inputMappings->KeyboardEscape();
 #endif
 		}
 		else
+#endif		
 			exitEmulation = inputMappings->Exit();
 		bool exitDoAutoLoad = inputMappings->AutoLoad();
-
+#if defined(CMDHD_SUPPORT)
 		{
 			if (options.GetCMDUI() && PanelButtons(true))
 			{
@@ -1834,7 +1853,7 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 				continue;
 			}
 		}
-
+#endif
 		bool reset = iec_bus->IsReset();
 		if (reset)
 			resetCount++;
@@ -1908,11 +1927,16 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 
 		if (numberOfImages > 1)
 		{
+#if !defined(CMDHD_SUPPORT)
+			bool nextDisk = inputMappings->NextDisk();
+			bool prevDisk = inputMappings->PrevDisk();
+#else
 			// With the front panel layout the buttons are taken, so: PAGE UP /
 			// PAGE DOWN on a keyboard, or the exit button held (next image).
 			// (prevDisk is the one that goes to the next image in the caddy.)
 			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
 			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
+#endif			
 			if (nextDisk)
 			{
 				pi1581.Insert(diskCaddy.PrevDisk());
@@ -2322,6 +2346,7 @@ extern int mount_new;
 			}
 #endif
 			DEBUG_LOG("Exited emulation %d\r\n", exitReason);
+#if defined(CMDHD_SUPPORT)			
 			SWAPLOG("[left emulation, reason %d (%s), device %u]\r\n", (int)exitReason,
 				exitReason == EXIT_RESET ? "bus reset" : exitReason == EXIT_KEYBOARD ? "exit button" : "other",
 				(unsigned)deviceID);
@@ -2354,6 +2379,7 @@ extern int mount_new;
 				}
 			}
 			SwapLogWrite();
+#endif			
 #ifdef HEAP_DEBUG
 			CMemorySystem::DumpStatus();
 #endif	
