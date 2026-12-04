@@ -348,6 +348,8 @@ void M6502::Reset(void)
 	RDYAsserted = 0;
 	RDYHalted = 0;
 #endif //  SUPPORT_RDY_HALTING
+	if ((dataBusReadFn == nullptr) || (dataBusWriteFn == nullptr))
+		return;
 	Reset_T0();
 }
 

@@ -89,7 +89,7 @@ unsigned versionMinor = 25;
 // When the emulated CPU starts we execute the first million odd cycles in non-real-time (ie as fast as possible so the emulated 1541 becomes responsive to CBM-Browser asap)
 // During these cycles the CPU is executing the ROM self test routines (these do not need to be cycle accurate)
 // ***1581*** Skip to AFCA (how many cycles is this?)
-#define FAST_BOOT_CYCLES 1003061
+const int FAST_BOOT_CYCLES = 1003061;
 
 #define COLOUR_BLACK RGBA(0, 0, 0, 0xff)
 #define COLOUR_WHITE RGBA(0xff, 0xff, 0xff, 0xff)
@@ -160,9 +160,9 @@ ScreenHeadLess *screen_headless;
 ScreenLCD* screenLCD = 0;
 static u32 lcdTrackRow = 0;
 const char* fileBrowserSelectedName;
-u8 deviceID = 8;
+u8 globalDeviceID = 31;
 IEC_Commands *_m_IEC_Commands;	/* need dynamic allocation for ESPs with PSRAM */
-IEC_Bus *iec_bus;	/* need dynamic allocation, as printer as its own instance */
+IEC_Bus *iec_bus;	/* need dynamic allocation, as printer has its own instance */
 InputMappings* inputMappings;
 #if not defined(EXPERIMENTALZERO)
 Keyboard* keyboard;
@@ -492,9 +492,9 @@ void UpdateLCD(const char* track, unsigned temperature)
 			if (swapPendingTarget)
 				snprintf(pending, sizeof(pending), ">%u", (unsigned)swapPendingTarget);
 			if (options.DisplayTemperature())
-				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC", (unsigned)deviceID, pending, track, wp, temperature);
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC", (unsigned)globalDeviceID, pending, track, wp, temperature);
 			else
-				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)deviceID, pending, track, wp);
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)globalDeviceID, pending, track, wp);
 		}
 		else 
 #endif		
@@ -695,9 +695,9 @@ void lcd_show_drive(bool &refreshLCDStatusDisplay)
 		}
 		bool wp = DriveImageWriteProtected();
 		static u8 oldShownPending = 0;
-		if (deviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
+		if (globalDeviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
 		{
-			oldShownDevice = deviceID;
+			oldShownDevice = globalDeviceID;
 			oldShownWP = wp;
 			oldShownPending = swapPendingTarget;
 			refreshLCDStatusDisplay = true;
@@ -1297,7 +1297,10 @@ static void PlaySoundDMA(bool play)
 
 void GlobalSetDeviceID(u8 id)
 {
-	deviceID = id;
+	DEBUG_LOG("%s: setting device id: %d", __FUNCTION__, id);
+	globalDeviceID = id;
+	if (!_m_IEC_Commands)
+		return;
 	_m_IEC_Commands->SetDeviceId(id);
 	pi1541.SetDeviceID(id);
 #if defined(PI1581SUPPORT)
@@ -1536,10 +1539,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 		{
 			if (options.GetCMDUI() && PanelButtons(false))
 			{
-				// The 1541 ROM only reads its device number at reset.
-				pi1541.Reset();
-				pi1541.SetDeviceID(deviceID);
-				pi1541.m6502.Reset();
+				pi1541.FullReset();
 				for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
 				{
 					iec_bus->ReadEmulationMode1541();
@@ -1846,10 +1846,7 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		{
 			if (options.GetCMDUI() && PanelButtons(true))
 			{
-				// The 1581 ROM only reads its device number at reset.
-				pi1581.Reset();
-				pi1581.SetDeviceID(deviceID);
-				pi1581.m6502.Reset();
+				pi1581.FullReset();
 				continue;
 			}
 		}
@@ -2013,7 +2010,7 @@ void __not_in_flash_func(emulator)(void)
 
 	roms.lastManualSelectedROMIndex = 0;
 	diskCaddy.SetScreen(screen, screenLCD, &roms);
-	fileBrowser = new FileBrowser(inputMappings, &diskCaddy, &roms, &deviceID, options.DisplayPNGIcons(), screen, screenLCD, options.ScrollHighlightRate());
+	fileBrowser = new FileBrowser(inputMappings, &diskCaddy, &roms, &globalDeviceID, options.DisplayPNGIcons(), screen, screenLCD, options.ScrollHighlightRate());
 	pi1541.Initialise();
 
 	_m_IEC_Commands->SetAutoBootFB128(options.AutoBootFB128());
@@ -2077,7 +2074,7 @@ void __not_in_flash_func(emulator)(void)
 					{
 						case IEC_Commands::RESET:
 							// undo a SWAP 8/9: the reset moved the others back
-							if (deviceID != (u8)options.GetDeviceID())
+							if (globalDeviceID != (u8)options.GetDeviceID())
 							{
 								GlobalSetDeviceID((u8)options.GetDeviceID());
 								fileBrowser->ShowDeviceAndROM();
@@ -2238,7 +2235,7 @@ extern int mount_new;
 					{
 						// The reset put the other drives back on their own
 						// numbers: undo a SWAP 8/9 here too.
-						if (deviceID != (u8)options.GetDeviceID())
+						if (globalDeviceID != (u8)options.GetDeviceID())
 						{
 							GlobalSetDeviceID((u8)options.GetDeviceID());
 							fileBrowser->ShowDeviceAndROM();
@@ -2349,15 +2346,15 @@ extern int mount_new;
 #if defined(CMDHD_SUPPORT)			
 			SWAPLOG("[left emulation, reason %d (%s), device %u]\r\n", (int)exitReason,
 				exitReason == EXIT_RESET ? "bus reset" : exitReason == EXIT_KEYBOARD ? "exit button" : "other",
-				(unsigned)deviceID);
+				(unsigned)globalDeviceID);
 			// A bus reset puts the other drives back on their own numbers,
 			// so undo a SWAP 8 as well or two drives answer as 8.
-			if (exitReason == EXIT_RESET && deviceID != (u8)options.GetDeviceID())
+			if (exitReason == EXIT_RESET && globalDeviceID != (u8)options.GetDeviceID())
 			{
 				GlobalSetDeviceID((u8)options.GetDeviceID());
-				SWAPLOG("  swap undone, back to %u\r\n", (unsigned)deviceID);
+				SWAPLOG("  swap undone, back to %u\r\n", (unsigned)globalDeviceID);
 			}
-			else if (leftDrive && deviceID != (u8)options.GetDeviceID())
+			else if (leftDrive && globalDeviceID != (u8)options.GetDeviceID())
 			{
 				// Our drive goes away (another image, the CMD HD, the browser):
 				// like switching a drive off, so give the other drive its
@@ -2365,14 +2362,14 @@ extern int mount_new;
 				// 8. If the computer holds the bus, keep trying for 2s.
 				const u8 own = (u8)options.GetDeviceID();
 				SWAPLOG("  leaving the drive: undoing the swap\r\n");
-				for (int i = 0; i < 40 && deviceID != own; ++i)
+				for (int i = 0; i < 40 && globalDeviceID != own; ++i)
 				{
-					DriveSwapRaw(deviceID);	// the drive on our own number takes its number back
-					if (deviceID == own || !swapBusy)
+					DriveSwapRaw(globalDeviceID);	// the drive on our own number takes its number back
+					if (globalDeviceID == own || !swapBusy)
 						break;
 					IECDelayUs(50000);
 				}
-				if (deviceID != own)
+				if (globalDeviceID != own)
 				{
 					SWAPLOG("  could not give the number back, the other drive stays put\r\n");
 					GlobalSetDeviceID(own);
@@ -2635,8 +2632,8 @@ static void CheckOptions()
 	u32 heightScreen = screen->Height();
 	u32 xpos, ypos;
 
-	deviceID = (u8)options.GetDeviceID();
-	DEBUG_LOG("DeviceID = %d\r\n", deviceID);
+	globalDeviceID = (u8)options.GetDeviceID();
+	DEBUG_LOG("DeviceID = %d\r\n", globalDeviceID);
 
 	const char* FontROMName = options.GetRomFontName();
 	if (FontROMName)
@@ -3129,7 +3126,7 @@ extern "C"
 #endif
 		f_chdir("/1541");
 		_m_IEC_Commands->SetStarFileName(options.GetStarFileName());
-		GlobalSetDeviceID(deviceID);
+		GlobalSetDeviceID(options.GetDeviceID());
 
 		pi1541.drive.SetVIA(&pi1541.VIA[1]);
 		pi1541.VIA[0].GetPortB()->SetPortOut(iec_bus, xPortB_OnPortOut);

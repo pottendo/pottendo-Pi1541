@@ -98,7 +98,7 @@ public:
 	}
 
 	void Display();
-	bool Update();
+	bool Update(bool force = false);
 
 private:
 	bool InsertD64(const FILINFO* fileInfo, unsigned char* diskImageData, unsigned size, bool readOnly);

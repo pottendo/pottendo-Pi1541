@@ -45,7 +45,7 @@ extern Pi1541 pi1541;
 #if defined(PI1581SUPPORT)
 extern Pi1581 pi1581;
 #endif
-extern u8 deviceID;
+extern u8 globalDeviceID;
 
 //void UpdateUartControls(bool refreshStatusDisplay, bool LED, bool Motor, bool ATN, bool DATA, bool CLOCK, u32 Track, u32 romIndex)
 //{
@@ -527,7 +527,7 @@ bool DriveSwapRaw(u8 target)
 	swapBusy = false;
 	if (own == target)
 		return false;
-	u8 cur = deviceID;
+	u8 cur = globalDeviceID;
 	u8 other = (cur == target) ? own : target;
 	if (!IECSetupHardware())
 	{
@@ -634,8 +634,8 @@ static bool DriveSwapTo(u8 target)
 	if (own == target)
 		return false;
 	bool changed = false;
-	if (deviceID != own && deviceID != target)
-		changed |= DriveSwapRaw(deviceID);	// undo the other swap
+	if (globalDeviceID != own && globalDeviceID != target)
+		changed |= DriveSwapRaw(globalDeviceID);	// undo the other swap
 	changed |= DriveSwapRaw(target);
 	return changed;
 }

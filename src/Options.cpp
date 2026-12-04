@@ -24,6 +24,13 @@
 #include <ctype.h>
 
 #define INVALID_VALUE	((int)0xDEADBEEF)
+#include "iec_bus.h"
+#include "Pi1541.h"
+#if defined(PI1581SUPPORT)
+#include "Pi1581.h"
+#endif
+
+extern IEC_Bus *iec_bus;
 
 char* TextParser::GetToken(bool includeSpace)
 {
@@ -452,6 +459,23 @@ void Options::Process(char* buffer)
 		// If using non split lines then only the 1st bus master can be used (as ATN is using the 2nd)
 		i2cBusMaster = 0;
 	}
+}
+extern void GlobalSetDeviceID(u8 id);
+void Options::SetDeviceID(unsigned int id)
+{
+	extern u8 globalDeviceID;
+	globalDeviceID = id;
+	deviceID = id;
+	if (iec_bus)
+		iec_bus->SetDeviceID(id);
+	GlobalSetDeviceID(id);
+extern Pi1541 pi1541;
+	pi1541.FullReset();
+#if defined(PI1581SUPPORT)
+extern Pi1581 pi1581;
+	pi1581.FullReset();
+#endif
+
 }
 
 int Options::GetDecimal(char* pString)

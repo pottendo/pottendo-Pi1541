@@ -1847,6 +1847,26 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			else
 				msg = string("Failed to write <i>") + dfn + "</i><br />";
 		}
+		if (strncmp(pParams, "[SELUI]&", 8) == 0)
+		{
+			extern void UpdateLCD(const char *track, unsigned temp);
+			const char *ui = pParams + 8;
+			DEBUG_LOG("%s: UI selection requested, ui = '%s'", __FUNCTION__, ui);
+			if (strncmp(ui, "Pi1541", 6) == 0)
+				options.SetCMDUI(0);
+			else if (strncmp(ui, "CMD-UI", 6) == 0)
+				options.SetCMDUI(1);
+			msg += string("UI set to <i>") + ui + "</i><br />";
+			UpdateLCD(nullptr, 0);
+			diskCaddy.Update(true); // force update of LCD and webserver UI
+		}
+		else if (strncmp(pParams, "[SELID]&", 8) == 0)
+		{
+			const char *id = pParams + 8;
+			DEBUG_LOG("%s: ID selection requested, id = '%s'", __FUNCTION__, id);
+			options.SetDeviceID(atoi(id));
+			msg += string("Device ID set to <i>") + id + "</i><br />";
+		}
 		string options = "";
 		string config = "";
 		string dfn = "SD:/options.txt";

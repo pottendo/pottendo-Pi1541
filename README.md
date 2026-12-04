@@ -5,7 +5,8 @@ This is an optional port of Pi1541 (V1.25 Beta F) to the current Circle bare met
 ## News V2.5 vs. V2.4
 
 V2.5Beta 2
-- Merge new CMDUI code, credits to F1erlight
+- Change Config menu: cmdui and drive device ID can be changed during runtime
+- Merge new CMDUI code, credits to @F1erlight!
 - Fixed Pi1581 Emulation to really benefit from SRQ (if available) in C128 mode - Credits to @F1erlight!
 
 V2.5Beta 1
@@ -259,21 +260,19 @@ Limitations:
 - HD images can't be down-loaded via web-interface - the 16MB limit makes it anyway not very useful. Upload zipped images (<16MB) is possible and can subsequently unzipped using the WebUI.
 - Webserver won't show partition content of HD images, just the partition table.
 
-Know Bugs/Observations:
-- The program _MCOPY_ from the hd-utility disk didn't work in my setup - this may be caused by my HW setup (SRQ setup)
-- CPM see, maybe not emulation related: https://github.com/xlar54/PiCMD/issues/23
-
 ### New UI, Buttons, SWAP
 
-CMD-HD implements a SWAP function, where one can exchange two drive IDs on the bus. This is of particular interest for CMD-HD user but also for C128D user, where one has always a 1571 drive, which may be in the way, if a specific SW on Pi1541 want do be on drive 8. CMD-HD supports this, both the 1541 and 1581 emulator have been enhanced to support this as well.
+CMD-HD implements a SWAP function, where one can exchange two drive IDs on the bus. This is of particular interest for CMD-HD user but also for C128D users, where one has always a 1571 drive, which may be in the way, if a specific SW on Pi1541 want do be on drive 8. CMD-HD supports this, both the 1541 and 1581 emulator have been enhanced to support this as well.
 
 Use `CMDUI = 1` to activate the new UI.
 
 Button functions have been adjusted: 
 - Button5 exits now from mounted diskimages into IEC emulation
 - Longpress Button 5 inserts the next disk from a list (.LST) of attached images. There is now 'prev' button in this UI mode
-- Enter: SWAP device 8
+- Button1: SWAP device 8
 - Button2: SWAP device 9
+
+**Note:** the CMD-UI handling seems a bit invasive to the emulation and may lead to fails with high-end fastloaders or other timing critical IEC operations.
 
 ## Printer Emulation
 

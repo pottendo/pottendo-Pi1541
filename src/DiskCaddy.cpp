@@ -33,7 +33,7 @@ extern "C"
 }
 #endif
 
-extern u8 deviceID;
+extern u8 globalDeviceID;
 
 #if !defined (CMDHD_SUPPORT)
 bool lcdDriveFrontDirty = false; // just a dummy to make the linker happy
@@ -424,7 +424,7 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 		y = 0;
 
 		snprintf(buffer, 256, "D%02d D%d/%d %c %s"
-			, deviceID
+			, globalDeviceID
 			, index + 1
 			, numberOfImages
 			, GetImage(index)->GetReadOnly() ? 'R' : ' '
@@ -478,12 +478,12 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 #endif
 }
 
-bool DiskCaddy::Update()
+bool DiskCaddy::Update(bool force)
 {
 	u32 y;
 	u32 x;
 	u32 caddyIndex = GetSelectedIndex();
-	if (caddyIndex != oldCaddyIndex)
+	if ((caddyIndex != oldCaddyIndex) || force)
 	{
 #if not defined(EXPERIMENTALZERO)
 		if (screen)

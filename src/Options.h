@@ -48,6 +48,7 @@ public:
 	void Process(char* buffer);
 
 	inline unsigned int GetDeviceID() const { return deviceID; }
+	void SetDeviceID(unsigned int id);
 	inline unsigned int GetOnResetChangeToStartingFolder() const { return onResetChangeToStartingFolder; }
 	inline const char* GetAutoMountImageName() const { return autoMountImageName; }
 	inline const char* GetRomFontName() const { return ROMFontName; }
@@ -63,6 +64,7 @@ public:
 	inline unsigned int GetCMDHDHalfCycle() const { return CMDHDHalfCycle; }
 	inline unsigned int GetCMDHDTimingFix() const { return CMDHDTimingFix; }
 	inline unsigned int GetCMDUI(void) const { return CMDUI; }
+	inline void SetCMDUI(unsigned int ui) { CMDUI = ui; }
 #endif	
 	const char* GetRomName(int index) const;
 	const char* GetRomName1581() const;

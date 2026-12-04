@@ -417,4 +417,13 @@ void Pi1581::Insert(DiskImage* diskImage)
 	this->diskImage = diskImage;
 }
 
+void Pi1581::FullReset()
+{
+	extern u8 globalDeviceID;
+	// The 1581 ROM only reads its device number at reset.
+	Reset();
+	SetDeviceID(globalDeviceID);
+	m6502.Reset();
+}
+
 #endif /* PI1581 SUPPORT */

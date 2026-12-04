@@ -229,7 +229,8 @@ void IEC_Commands::Channel::Close()
 
 IEC_Commands::IEC_Commands(IEC_Bus* bus) : iec_bus(bus)
 {
-	deviceID = 8;
+	extern u8 globalDeviceID;
+	deviceID = globalDeviceID;
 	usingVIC20 = false;
 	autoBootFB128 = false;
 	for (int i = 0; i < 16; i++)
