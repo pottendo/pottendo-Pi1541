@@ -91,7 +91,7 @@ ROM1581 = dos1581
 printer = -4
 // Spool directory, where prints are being stored using the webui
 PrinterPath = prn-out
-// Driver: petlp, mps803, mps802, mps801, nl10
+// Driver: petlp, mps803, mps802, mps801, nl10, ultimate
 PrinterDriver = mps803
 // Printer DMA Sound
 PrinterSound = 1

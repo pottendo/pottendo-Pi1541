@@ -47,6 +47,7 @@ class Printer
     bool run;
     bool shoff;
     string driver;
+    string ultimate_model;
     string spoolfn;
     uint16_t spoolnr;
     u16 spoolfilenr;

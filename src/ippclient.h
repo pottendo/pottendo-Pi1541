@@ -83,7 +83,8 @@ public:
     bool Connect(char *conn); // "keep-alive" or "close"
     bool GetAttributes(char *buf, size_t len, size_t &hsize, size_t &bsize, uint8_t code, char *data = nullptr, char *conn = nullptr);
     inline int dprint_support(void) { return dprint_supported; }
-    bool Print(const char *buf, size_t len);
+    bool Print(const char *buf, size_t len,
+               const char *document_format = "image/pwg-raster");
     inline void get_attributes(PrinterAttr &pa) { pa = attributes; }
 };
 

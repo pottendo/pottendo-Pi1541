@@ -1,0 +1,161 @@
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../printer-attr.h"
+#include "ultimate-helper.h"
+#include "vice-helper.h"
+
+extern const unsigned char *prBuffer4vicedrv;
+extern size_t bufferlen;
+
+int ultimate_mps_begin(const char *path, int pdf,
+                       ultimate_model_t model,
+                       const PrinterAttr *attributes);
+int ultimate_mps_feed(const uint8_t *data, size_t size,
+                      unsigned int secondary_address);
+int ultimate_mps_finish(void);
+
+static char *session_path;
+static int session_pdf;
+static int session_active;
+static ultimate_model_t session_model;
+static PrinterAttr session_attributes;
+
+static char *duplicate_string(const char *value)
+{
+    size_t length = strlen(value) + 1;
+    char *copy = malloc(length);
+
+    if (copy != NULL) {
+        memcpy(copy, value, length);
+    }
+    return copy;
+}
+
+static int same_attributes(const PrinterAttr *left,
+                           const PrinterAttr *right)
+{
+    return left->dpi_x == right->dpi_x
+        && left->dpi_y == right->dpi_y
+        && left->margin_top == right->margin_top
+        && left->margin_left == right->margin_left
+        && left->margin_right == right->margin_right
+        && left->margin_bottom == right->margin_bottom;
+}
+
+int ultimatepr_finish(void)
+{
+    int result;
+
+    if (!session_active) {
+        return EXIT_SUCCESS;
+    }
+    result = ultimate_mps_finish();
+    free(session_path);
+    session_path = NULL;
+    session_active = 0;
+    session_pdf = 0;
+    session_model = ULTIMATE_MODEL_CBM;
+    memset(&session_attributes, 0, sizeof(session_attributes));
+    return result == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
+{
+    const char *path = NULL;
+    unsigned int secondary_address = 0;
+    unsigned long parsed_secondary;
+    char *end;
+    int pdf = 0;
+    ultimate_model_t model = ULTIMATE_MODEL_CBM;
+    int arg;
+
+    if (attributes == NULL) {
+        DEBUG_LOG("Ultimate printer attributes are required.");
+        return EXIT_FAILURE;
+    }
+
+    for (arg = 1; arg < argc; arg++) {
+        if ((strcmp(argv[arg], "--png") == 0
+             || strcmp(argv[arg], "--pdf") == 0)
+            && arg + 1 < argc) {
+            pdf = strcmp(argv[arg], "--pdf") == 0;
+            path = argv[++arg];
+        } else if (strcmp(argv[arg], "--secaddr") == 0
+                   && arg + 1 < argc) {
+            errno = 0;
+            parsed_secondary = strtoul(argv[++arg], &end, 10);
+            if (argv[arg][0] < '0' || argv[arg][0] > '9'
+                || *end != '\0' || errno == ERANGE
+                || parsed_secondary > 15) {
+                DEBUG_LOG("Invalid Ultimate printer secondary address '%s'.",
+                          argv[arg]);
+                return EXIT_FAILURE;
+            }
+            secondary_address = (unsigned int)parsed_secondary;
+        } else if (strcmp(argv[arg], "--model") == 0
+                   && arg + 1 < argc) {
+            const char *name = argv[++arg];
+            if (strcmp(name, "cbm") == 0) {
+                model = ULTIMATE_MODEL_CBM;
+            } else if (strcmp(name, "epsonfx80") == 0) {
+                model = ULTIMATE_MODEL_EPSON_FX80;
+            } else if (strcmp(name, "ibmpp") == 0) {
+                model = ULTIMATE_MODEL_IBM_PROPRINTER;
+            } else if (strcmp(name, "ibmgp") == 0) {
+                model = ULTIMATE_MODEL_IBM_GRAPHICS;
+            } else {
+                DEBUG_LOG("Invalid Ultimate printer model '%s'.", name);
+                return EXIT_FAILURE;
+            }
+        } else {
+            DEBUG_LOG("Usage: ultimate-drv --png|--pdf path --secaddr 0-15 "
+                      "--model cbm|epsonfx80|ibmpp|ibmgp");
+            return EXIT_FAILURE;
+        }
+    }
+
+    if (path == NULL || path[0] == '\0') {
+        DEBUG_LOG("Ultimate printer output path is required.");
+        return EXIT_FAILURE;
+    }
+    if (session_active) {
+        if (strcmp(path, session_path) != 0 || pdf != session_pdf
+            || model != session_model
+            || !same_attributes(attributes, &session_attributes)) {
+            DEBUG_LOG("Ultimate printer settings changed before finishing "
+                      "the current output.");
+            return EXIT_FAILURE;
+        }
+    } else {
+        session_path = duplicate_string(path);
+        if (session_path == NULL) {
+            DEBUG_LOG("Cannot retain Ultimate printer output path.");
+            return EXIT_FAILURE;
+        }
+        if (ultimate_mps_begin(path, pdf, model, attributes) != 0) {
+            free(session_path);
+            session_path = NULL;
+            return EXIT_FAILURE;
+        }
+        session_pdf = pdf;
+        session_model = model;
+        session_attributes = *attributes;
+        session_active = 1;
+    }
+
+    if (bufferlen != 0 && prBuffer4vicedrv == NULL) {
+        DEBUG_LOG("Ultimate printer received a nonempty null input buffer.");
+        return EXIT_FAILURE;
+    }
+    if (ultimate_mps_feed(prBuffer4vicedrv, bufferlen,
+                          secondary_address) != 0) {
+        DEBUG_LOG("Ultimate MPS printer failed while processing input.");
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}
+

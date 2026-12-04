@@ -32,6 +32,8 @@ extern "C"
     int pi1541_close(void);
     int vicepr_main(int argc, char **argv, PrinterAttr *attr);
     int vicepr_finish(void);
+    int ultimatepr_main(int argc, char **argv, PrinterAttr *attr);
+    int ultimatepr_finish(void);
 }
 
 size_t bufferlen = 1024*64;
@@ -73,6 +75,26 @@ Printer::Printer(u8 ID, bool activate)
             DEBUG_LOG("%s: couldn't create printer spool directory: '%s'", __FUNCTION__, fp.c_str());
     }
     driver = options.GetPrDriver();
+    ultimate_model = "cbm";
+    if (driver == "ultimate-cbm")
+    {
+        driver = "ultimate";
+    }
+    else if (driver == "ultimate-epson")
+    {
+        driver = "ultimate";
+        ultimate_model = "epsonfx80";
+    }
+    else if (driver == "ultimate-ibmpp")
+    {
+        driver = "ultimate";
+        ultimate_model = "ibmpp";
+    }
+    else if (driver == "ultimate-ibmgp")
+    {
+        driver = "ultimate";
+        ultimate_model = "ibmgp";
+    }
     if (deviceID == 6)
         driver = "mps1520";
     if (driver == "mps1520")
@@ -83,7 +105,8 @@ Printer::Printer(u8 ID, bool activate)
     else if ((deviceID == 4) || (deviceID == 5))
     {
         if (driver != "mps801" && driver != "mps802" && driver != "mps803" && 
-            driver != "nl10" && driver != "mps1520" && driver != "petlp")
+            driver != "nl10" && driver != "mps1520" && driver != "petlp" &&
+            driver != "ultimate")
         {
             DEBUG_LOG("%s: unsupported printer driver: %s, defaulting to 'mps803'", __FUNCTION__, driver.c_str());
         }
@@ -217,7 +240,8 @@ void Printer::flush(string drv, string &res)
     next_spoolnr(spoolnr);
 }
 
-static void open2print(IPPClient &ipp_client, string &f, string &msg)
+static void open2print(IPPClient &ipp_client, string &f, string &msg,
+                       const char *document_format)
 {
     FIL fp;
     FRESULT res;
@@ -247,7 +271,7 @@ static void open2print(IPPClient &ipp_client, string &f, string &msg)
     while (((res = f_read(&fp, &buf[nread], fi.fsize - nread, &br)) == FR_OK) && ((nread + br) < fi.fsize))
         nread += br;
     DEBUG_LOG("%s: successfully read %dbytes from %s", __FUNCTION__, fi.fsize, f.c_str());
-    if (ipp_client.Print(buf, fi.fsize))
+    if (ipp_client.Print(buf, fi.fsize, document_format))
     {
         msg += "<i>" + f + "</i> sent to printer";
         DEBUG_LOG("%s: %s sent to printer", __FUNCTION__, f.c_str());
@@ -326,6 +350,23 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 }
             }
         }
+        else if (d == "ultimate")
+        {
+            if (!gfx)
+                lext = ".pdf";
+            get_prspool(output_path, gfx ? ".png" : ".pdf");
+            string secaddr = to_string(channel->secondaryAddress);
+            char *argv[] = {
+                const_cast<char *>("ultimate-drv"),
+                const_cast<char *>(gfx ? "--png" : "--pdf"),
+                const_cast<char *>(output_path.c_str()),
+                const_cast<char *>("--secaddr"),
+                const_cast<char *>(secaddr.c_str()),
+                const_cast<char *>("--model"),
+                const_cast<char *>(ultimate_model.c_str()),
+                nullptr};
+            ret = ultimatepr_main(7, argv, &attributes);
+        }
         else
         {
             if (!gfx)
@@ -383,7 +424,18 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 + to_string(ret) + "<br />";
         }
     }
-    if (d != "petlp")
+    if (d == "ultimate")
+    {
+        ret = ultimatepr_finish();
+        if (ret != 0)
+        {
+            DEBUG_LOG("%s: failed to finish the ultimate printer page, error %d",
+                      __FUNCTION__, ret);
+            res += string("ultimate printer failed to finish final page, error ")
+                + to_string(ret) + "<br />";
+        }
+    }
+    else if (d != "petlp")
     {
         ret = vicepr_finish();
         if (ret != 0)
@@ -413,10 +465,15 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
             res += "Direct print: connect failed.";
         else
         {
-            size_t ext = output_path.rfind(".pdf");
-            output_path.replace(ext, 4, ".pwg");
+            const char *document_format = "application/pdf";
+            if (d != "ultimate")
+            {
+                size_t ext = output_path.rfind(".pdf");
+                output_path.replace(ext, 4, ".pwg");
+                document_format = "image/pwg-raster";
+            }
             res += "Direct print: printing... <i>" + output_path + "</i><br />";
-            open2print(ipp_client, output_path, res);
+            open2print(ipp_client, output_path, res, document_format);
             res += "<br />";
         }
     }

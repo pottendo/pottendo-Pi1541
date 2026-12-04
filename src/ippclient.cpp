@@ -323,7 +323,8 @@ bool IPPClient::GetAttributes(char *buf, size_t blen, size_t &hsize, size_t &bsi
     return true;
 }
 
-bool IPPClient::Print(const char *out_buf, size_t blen)
+bool IPPClient::Print(const char *out_buf, size_t blen,
+                      const char *document_format)
 {
     list<IPPAttr>ipp_print_job;
     vector<char> ipp_cmd;
@@ -336,7 +337,8 @@ bool IPPClient::Print(const char *out_buf, size_t blen)
     ipp_print_job.push_back(uri);
     ipp_print_job.push_back(IPPAttr(0x42, "requesting-user-name", "pi1541"));
     ipp_print_job.push_back(IPPAttr(0x42, "job-name", "pi1541 raster job"));
-    ipp_print_job.push_back(IPPAttr(0x49, "document-format", "image/pwg-raster"));
+    ipp_print_job.push_back(IPPAttr(0x49, "document-format",
+                                    document_format));
     ipp_print_job.push_back(IPPAttr(static_cast<uint8_t>(0x02)));    // Job attributes
     ipp_print_job.push_back(IPPAttr(0x44, "media", "iso_a4_210x297mm"));
     ipp_print_job.push_back(IPPAttr(0x44, "print-scaling", "auto"));

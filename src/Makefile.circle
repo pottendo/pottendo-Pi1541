@@ -36,7 +36,18 @@ CFLAGS += -D__CIRCLE__ -DNL10_STANDALONE -I. \
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) \
 			-I$(CIRCLEBASE)/include \
         	-I$(NEWLIBDIR)/include \
-        	-I$(MBEDTLS_DIR)/include
+			-I$(MBEDTLS_DIR)/include \
+			-Iprinterdrv/ultimate
+
+printerdrv/ultimate-mps-%.o: printerdrv/ultimate/mps_%.cc
+	@echo "  CPP  $@"
+	@$(CPP) $(CPPFLAGS) -Wno-sign-compare $(INCLUDE) -DNOT_ULTIMATE \
+		-DPI1541_PRINTER_ADAPTER -c -o $@ $<
+
+printerdrv/ultimate-mps-helper.o: printerdrv/ultimate-mps-helper.cc
+	@echo "  CPP  $@"
+	@$(CPP) $(CPPFLAGS) $(INCLUDE) -DNOT_ULTIMATE \
+		-DPI1541_PRINTER_ADAPTER -c -o $@ $<
 
 LIBS := $(CIRCLEBASE)/src/circle-mbedtls/libcircle-mbedtls.a \
         $(MBEDTLS_DIR)/library/libmbedtls.a \

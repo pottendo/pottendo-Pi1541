@@ -4,6 +4,9 @@ This is an optional port of Pi1541 (V1.25 Beta F) to the current Circle bare met
 
 ## News V2.5 vs. V2.4
 
+V2.5Beta 3
+- Ai-supported merge of the 1541 Ultimate printer drivers, credits to all contributors to https://github.com/GideonZ/1541ultimate/tree/master 
+
 V2.5Beta 2
 - Change Config menu: cmdui and drive device ID can be changed during runtime
 - Merge new CMDUI code, credits to @F1erlight!
@@ -281,6 +284,8 @@ An IEC printer interfaces provides a Epson CBM textprinter emulation. The userin
 Via WebUI one can flush the printer spooled which generates the printer output files (raw, PNG, PDF, PWG Raster or postscript), which are stored on the SDCard. Use option `PrinterPath` (default `prn-out`) in `options.txt` to control. This path is prefixed with `SD:/1541/` and cannot be placed on USB drives.
 One can download the page(s) as png, pdf, PWG Raster (.pwg) and postscript (.ps) files. PWG Raster output is one multi-page document alongside the PDF. The download button retrieves the last generated PDF. Other files can be downloaded via the normal file browser WebUI by navigating to `SD:/1541/prn-out`. Printerfiles may not exceed 999 files in this directory, delete spool from time to time.
 PWG Raster pages use A4 media dimensions (`iso_a4_210x297mm`) with a 5 mm left margin; printer output is scaled down only when needed to fit the page. It uses sRGB 8-bit color for the mps1520 driver and sGray 8-bit grayscale for the other raster drivers. The petlp driver renders a postscript file on the SDCard. Use your favorite postscript capable viewer on your host system to preview.
+The `ultimate` driver uses the 1541ultimate MPS printer interpreter and writes numbered PNG pages or a multipage PDF. Select the CBM, Epson FX-80, IBM Proprinter, or IBM Graphics Printer variant directly in the Print page's printer list. It applies the configured page margins; the MPS raster itself has a fixed 240x216 DPI grid. Direct printing sends its PDF output using the `application/pdf` IPP format.
+The GPLv3-licensed MPS interpreter is vendored in `src/printerdrv/ultimate/` with its upstream attribution, so building Pi1541 does not require the 1541ultimate source checkout.
 
 Use `PrinterName` name to define a network printer, where pages are being sent for direct printing. Can be a hostname or an IP address prefixed with `ipps://` or `ipp://`. If the printer isn't reachable, it may take a few seconds until the driver runs into a timeout.
 Your printer must support IPP printing, A4 media and .PWG raster format - which is pretty standard. The mps1520 driver sends sRGB 8-bit raster format (color).
@@ -341,7 +346,7 @@ The following options control new functions available:
 | SoundOnGPIO | 0 or 1 or -1 | 0: DMA Sound, 1: GPIO Sound, -1: Sound off |0||
 | printer     | 0 or 4,5,6 | enable printer at start by selecting a devide ID, use -4, -5, -6 to intialize but don't start |0| can be activated/deactivated via the WebUI, 6 selects mps1520 driver |
 | PrinterPath | string | controls spool directory | prn-out | prefixed with `SD:/1541/`|
-| PrinterDriver | string | mps803,mps082,mps801,nl10,petlp | mps803 | outputs pdf or postscript(petlp) in spooldirectory|
+| PrinterDriver | string | mps803,mps802,mps801,mps1520,nl10,petlp,ultimate | mps803 | outputs PDF/PNG or postscript (petlp) in the spool directory|
 | PrinterSound | 0 or 1 | enable DMA sound output on the Pi's 3.5mm jack | 0 ||
 | PrinterName | ipp-uri | enables direct printing when specifying a printer name or its IP address prefixed with `ipps://` or `ipp://`|| `ipps://` should work for modern printers |
 | TZ          | e.g. 2.0 | set the timezone relative to UTC, CEST = 2.0, NewYork/US = -5.0, Delhi/In = 5.5 |2.0||
@@ -373,7 +378,7 @@ Here a snippet one can add to his `options.txt`:
 printer = 0
 // Spool directory, where prints are being stored using the webui
 PrinterPath = prn-out
-// Driver: petlp, mps803, mps802, mps801, nl10, ignored when printer = 6 (plotter)
+// Driver: petlp, mps803, mps802, mps801, nl10, ultimate, ignored when printer = 6 (plotter)
 PrinterDriver = mps803  
 // Printer DMA Sound
 PrinterSound = 1
