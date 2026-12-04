@@ -477,7 +477,7 @@ extern Pi1581 pi1581;
 #endif
 	extern void UpdateLCD(const char* text, unsigned tmp);
 	char buf[16];
-	snprintf(buf, sizeof(buf), "D%02d: 18:0", id);
+	snprintf(buf, sizeof(buf), "D%02d 18:0", id);
 	UpdateLCD(buf, 0);
 }
 
