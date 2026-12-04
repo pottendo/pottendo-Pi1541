@@ -475,7 +475,10 @@ extern Pi1541 pi1541;
 extern Pi1581 pi1581;
 	pi1581.FullReset();
 #endif
-
+	extern void UpdateLCD(const char* text, unsigned tmp);
+	char buf[16];
+	snprintf(buf, sizeof(buf), "D%02d: 18:0", id);
+	UpdateLCD(buf, 0);
 }
 
 int Options::GetDecimal(char* pString)
