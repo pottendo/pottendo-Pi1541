@@ -550,7 +550,13 @@ bool DriveSwapRaw(u8 target)
 // (swapBusy) or the drive would not move. Needs IECSetupHardware().
 bool MoveOtherDrive(u8 from, u8 to)
 {
-	const u8 cmd[4] = { 'U', '0', '>', to };
+    const u8 cmd[8] = {
+        'M', '-', 'W',
+        0x77, 0x00, 0x02,
+        (u8)(to + 32),
+        (u8)(to + 64)
+    };
+
 	const u8 other = from;
 #if defined(__CIRCLE__)
 	// Bit timing is open loop and a listener takes a gap of more than 200us
@@ -577,7 +583,7 @@ bool MoveOtherDrive(u8 from, u8 to)
 	{
 		for (int attempt = 1; attempt <= 3 && !move && !busy; ++attempt)
 		{
-			SwapResult r = IECSendCommand(other, cmd, 4);
+			SwapResult r = IECSendCommand(other, cmd, 8);
 			SWAPLOG("  attempt %d: %s\r\n", attempt,
 				r == SWAP_OK ? "sent" : r == SWAP_BUSY ? "bus busy" : "FAILED");
 			busy = (r == SWAP_BUSY);
