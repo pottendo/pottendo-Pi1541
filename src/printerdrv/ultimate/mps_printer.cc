@@ -695,6 +695,7 @@ MpsPrinter::Init(void)
     charset_variant = 0;
     bim_density     = 0;
     color           = MPS_PRINTER_COLOR_BLACK;
+    reverse         = false;
     italic          = false;
     underline       = false;
     overline        = false;

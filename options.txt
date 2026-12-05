@@ -137,7 +137,7 @@ CMDHDButtonWP = 3
 CMDHDButtonReset = 4
 CMDHDButtonExit = 5
 // switch to CMD-alike UI for 1541/1581 emulators, enables SWAP function
-CMDUI = 1
+CMDUI = 0
 
 ///////////////////////////////// Pi1541 Behavior
 // The rate (in seconds) a long selection is scrolled

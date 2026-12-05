@@ -83,6 +83,7 @@ extern "C" int ultimate_mps_begin(const char *path, int pdf,
     printer->setTopMargin((uint16_t)top);
     printer->setPrintableHeight((uint16_t)(2520 - top - bottom));
     printer->setLeftRightMargins((uint16_t)left, (uint16_t)right);
+    printer->setColorMode(true);
     active = 1;
     return 0;
 }
