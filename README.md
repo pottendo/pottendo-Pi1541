@@ -1,6 +1,19 @@
 # pottendo-Pi1541 V2.4
 
-This is an optional port of Pi1541 (V1.25 Beta F) to the current Circle bare metal library (as of June 2026, Step 51).
+This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the current Circle bare metal library
+
+## Table of Contents
+
+- [What is pottendo-Pi1541](#whats-pottendo-pi1541-vs-pi1541)
+- [Installation](#Installation)
+- [Status & Details](#status--details)
+  - [PiCMD](#picmd-emulation)
+  - [Printer](#printer-emulation)
+  - [Compatibility](#compatibility)
+- [Options](#additional-options-in-optionstxt)
+- [Checkout & Build](#checkout--build)
+- [Changelog](#history)
+- [Pi1541](#pi1541)
 
 # What's pottendo-Pi1541 vs. Pi1541
 
@@ -35,6 +48,7 @@ A web-server has been added which features the WebUI:
 - Toggle network via long-press ENTER (in IEC Emulation mode)
 - Reboot of Pi1541
 - Support firmware update from USB (untested!)
+- LCD Display SSD1306, SH1107 (128x128 pixel resolution)
 - IEC command fix for partition parsing, credits to RetroNynjah
 - Improved rotary support - Credits to hgryska
 - Configure web-memory profile (see new options below)
@@ -46,6 +60,10 @@ Some further ideas:
 - you tell me!
 
 Credits to Steve (@pi1541) [Pi1541](https://cbm-pi1541.firebaseapp.com/) and [Pi1541-github](https://github.com/pi1541/Pi1541), Scott (@xlar54) [PiCMD](https://github.com/xlar54/PiCMD), Rene (@rsta2) [circle](https://github.com/rsta2/circle), Stephan (@smuehlst) [circle-stdlib](https://codeberg.org/larchcone/circle-stdlib.git) for the brilliant base packages! Also some credit goes to @hpingel, [Network SK64](sk64), where I got the inspiration how to implement the webserver.
+
+Credits also to @znarF who kindly donated and tested on Option B HW and thanks to @SvOlli on F64, who kindly donated a Pi3A+.
+
+Printer emulation wouldn't be as good as it is without the drivers from the [Vice](https://sourceforge.net/projects/vice-emu/) and the [1541ultimate](https://github.com/GideonZ/1541ultimate). Credits to all the contributors to these projects!
 
 Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
 
@@ -64,51 +82,6 @@ V2.5Beta 1
 - Improved printer: accept chunked HTML response, derive DPI and margins for A4 printing, scale the image and print not relying on printer scale capabilities.
 - PrinterName must now be prefixed with `ipp://` or `ipps://` to select TLS or not; some printer may require this.
 
-## News V2.4 vs. V2.3.1
-
-- PNG numbers are now 3 digit to be sorted properly when many pages are printed.
-- Fix printer menu spool directory path handling - finally.
-- Fix to save images correctly, when printing has happened in-between.
-- Don't override spoolfiles, check only done for PDF extension.
-- Printer drivers can now be selected via the WebUI.
-- Direct print support, see below section printing, currently to be activated via WebUI.
-- Rename 1520 driver to mps1520 -> update your options.txt
-- Generate PWG Raster files to prepare for network printing
-- Temperature optimization: headless LCD update is now done by network core and core 0 not used for pi1541
-- Added a workaround to patch PWM (see https://github.com/rsta2/circle/issues/734).
-- Added printer DMA sound, see options below, how to activate
-- Preview of printpage(s), generation of .pdf for convenient postprocessing for new drivers
-- Added more printer drivers: mps801,mps802,mps803,nl10,mps1520 - credits to the Vice team for the drivers and Copilot GPT-6 Luna for merging support
-- Support secondary address 7 to switch to secondary character set
-- Make printer buffer allocation dynamic
-- Write raw printer dump file, usable for offline postprocessing (e.g. via petlp)
-- Move network back to run on core 2 and implement toggle on/off via longpress ENTER in IEC Emulation Mode. See options below.
-- default `config.txt` reduces overclocking to 1350MHz for PiZero2 to improve stability
-- Added basic printer emulator, petlp driver, for credits see: https://codeberg.org/majick/petlp
-- Run network on core 0 (along with HDMI output if activated)
-
-## News V2.3.1 vs. V2.3
-
-- CMD-HD receives time from network
-- Fix webserver to use UTF-8, so international characters can be used in `options.txt` e.g. in comments
-- Fixed SRQ plot
-
-## News V2.3 vs V2.1
-
-- Moved circle-stdlib/circle to recent step v21/51.1.1, enables hidden WiFi. *Note building requires new compiler toolchain (15.2.rel1)*, see below
-- Preview of CMD-HD partitions shows partition table
-- Merged easier handling for switching device IDs and ROMs via long-press of BACK and INSERT, credits to @Bobbel (and ChatGPT)
-- Merge CMD-HD support, see https://github.com/xlar54/PiCMD
-- Added /web/web-upload.html to support upload of the new UI components. Webproxy, dns-cache, TLS support
-- Moved to circle-stdlib/circle to recent step 51. *Note building requires new compiler toolchain (15.2.rel1)*, see below
-- Fixed crash when Pi4 is used with USB sticks
-- Fixed 'CD' command for dos1541
-- allow 32kB 1541 Roms, should fix SJD
-- Support to extract/preview .zip archives
-- webserver now hands out files from /web
-- stats show current mounted image
-- Fixed 'CD' command to exit emulation
-
 # Installation
 
 For your convencience a fully populated Pi1541 is prepared for easy setup.
@@ -118,131 +91,24 @@ Some disk-images are provided in `/1541', including a pre-populated cmd-hd image
 
 The CMDHD rom is _not_ provided but must be available in the toplevel directory: _/cmdhd-bootrom.bin_
 
-# Status
-------
+## Hardware 
+
+- Pi1541 I/O Rev 4 enhanced with SRQ fixes: https://www.hackup.net/2018/07/pi1541io-revision-4 and (https://www.hackup.net/2018/06/pi1541io-revision-2/ for SRQ instructions), Option B HW
+- Pi1541 with 2 buttons + rotary + SSD1106 LCD, Option B HW
+- Selfmade Option A HW
+
+# Status & Details
+
 The following is supposed to work on the circle based _V1.25c_, as I've tested those functions a bit:
+I have several Pi1541 HW variants and before releasing I test on those (a bit at least) with PiZero2W, Pi3B+/Pi4 with 32bit and 64bit kernels.
 - Pi1541 on Raspberry models 3A+ ***), 3B+, PiZero 2W, 4: successful load (JiffyDOS) of some games with fastloaders and GEOS
-- Original builds tested with Pi0, P1BPlus
+- Original builds tested with Pi0, P1BPlus and sometimes on Pi3s
 - Option A HW Support 
-- Option B HW Support *)
-- LCD Display SSD1306, SH1107 (128x128 pixel resolution) **)
-- Rotary Input
-- Buzzer sound output
-- PWM/DMA Soundoutput (sounds nicer than in legacy codebase, IMHO)
-- USB Keyboard and USB Massstorage (improved over original, see also Bugs below)
-- Ethernet or WiFi network (if configured) starts and seeks for a DHCP server, a webserver runs, time is fetched via NTP if possible
-- PiCMDHD Emulator ****), tested on Pi1541 I/O Rev 4 hat in combination with Pi3B+/Pi4 with 32bit and 64bit kernels
+- Option B HW Support
 
-*) Credits to @znarF who kindly donated and tested on Option B HW and @ILAH on F64, who tested Option B HW.
-
-**) The display may have some pull-up resistors installed on its I2C data/clock lines (SDA/SCL lines). These won't work on I2C-1 of Raspberry PIs, as I2C-1 there already features 1.8kOhm pull-ups, which probably conflict with other pull-ups on this I2C-1 bus. Pi1541 HW hats often default to I2C-1. If your display isn't working, try to move it to I2C-0. Your Pi1541-hat may support this with solder bridges.
-
-***) thanks to @SvOlli on F64, who kindly donated a Pi3A+
-
-****) credits to Scott Hutter et al, see original project: [PiCMD](https://github.com/xlar54/PiCMD)
+The display may have some pull-up resistors installed on its I2C data/clock lines (SDA/SCL lines). These won't work on I2C-1 of Raspberry PIs, as I2C-1 there already features 1.8kOhm pull-ups, which probably conflict with other pull-ups on this I2C-1 bus. Pi1541 HW hats often default to I2C-1. If your display isn't working, try to move it to I2C-0. Your Pi1541-hat may support this with solder bridges.
 
 <br />
-
-If enabled (see below), network is activated in the background. For Wifi it may take a few seconds to connect and retreive the IP Address via DHCP. One can chose a static network configuration for faster startup, see below.
-The IP address is briefly shown on the LCD, once received. One can check the IP address on the screen (HDMI).
-
-<br />
-The webserver controls the main emulation loop (e.g. uploads finished) by global variables. Access to the SDCard Filesystem is not synchronized or otherwise protected. If an (C64-) application writes to its disk, respectivley to the disk-image on Pi1541 and in parallel the webserver is used to upload the very same image, file-corruption or even file-system corruption may occur. The server and parallel emulation seems quite independent. I've tested a critical fastloader(Ghost'n'Goblins Arcade) and uploading in parallel successfully.
-
-One can also use `curl` to script the upload - this may be usefull to be included in your build-process or bulk upload into `/1541` or other directories. 
-For your convenience a shell-script `pi1541-util.sh` is provided to hide the complex commandline:
-```
-$ ./pi1541-util.sh -h
-Usage: mount from index: ./pi1541-util.sh [-i <index-file>] [-pi http://my.pi.local.address ] search [num]
-Defaults: -i 1541.txt -pi http://pi1541.lan
-Usage: generate image from running Pi1541: ./pi1541-util.sh -g [-i <index-file> ]
-writes a file 1541.txt in the current host directory, using filename specified by (-i)
-Usage: upload files/directories: ./pi1541-util.sh [-pi http://my.pi1541.local.address ] [-d dest-dir] -u dir|file [dir|file ...]
-uploads (-u) are pushed to /1541 or below if specified with (-d)
-Use export PI1541=http://my.pi1541.local.address to avoid option [pi]
-
-e.g. upload
-$ ./pi1541-util.sh -d test-dir4 -u wonderland_xiv Xetris\ -\ Destiny.d64 
-Using http://192.168.1.31...
-uploading directory wonderland_xiv...
-creating directory test-dir4/wonderland_xiv
-uploading wonderland_xiv_s1.d64 to test-dir4/wonderland_xiv
-uploading wonderland_xiv_s1.png to test-dir4/wonderland_xiv
-uploading wonderland_xiv_s2.d64 to test-dir4/wonderland_xiv
-uploading wonderland_xiv_s4.d64 to test-dir4/wonderland_xiv
-uploading wonderland_xiv_s3.d64 to test-dir4/wonderland_xiv
-uploading file Xetris - Destiny.d64 to test-dir4
-
-e.g. mount
-$ ./pi1541-util.sh -g armalyte
-Using http://192.168.1.31...
-generating index 1541.txt
-searching for armalyte
-
-Matching images:
-
-1:/armalyte.d64
-2:/demos/deus/armalyte.d64
-3:/Games/armalyte.d64
-
-Disk: 2
-
-mounting /demos/deus/armalyte.d64
-curl -s http://192.168.1.31/mount-imgs.html?%5BMOUNT%5D&2F%2Fdemos%2Fdeus%2Farmalyte.d64
-```
-_Note_: not all error cases of e.g. wrongly supplied paths could be handled, so curl may report success without the desired effect. Scripting in general (e.g. with other commands [DEL], etc.), may work but you can mess up your SDCard easily.
-
-![](docs/upload-manage.png)
-<br />
-
-Note: checking the <i>Automount-image</i> checkbox, uploads and overrides the default automount image automatically inserts it in the caddy. This allows an efficient development workflow, IMHO.
-
-When uploading directories, the browser may ask if you're sure. You still need to click the `Upload Directory` button to really upload!
-
-![](docs/mount.png)
-
-<br />
-
-![](docs/mount-cmdhd.png)
-
-Select image for preview and mount it.
-<br />
-
-Printer page including preview.
-
-![](docs/plotter.png)
-
-MPS1520 Driver
-
-![](docs/mps803.png)
-
-MPS803 Driver
-
-![](docs/geosprint.png)
-
-GEOS printoutput
-
-![](docs/colorprint.png)
-
-1541ultimate EPSON Fx80 driver color print
-
-<br />
-
-![](docs/edit-config.png)
-<br />
-
-A simple text-entry form based configuration editor is provided. Once uploaded potentially existing files on the SDCard are backuped by adding `.BAK` and then the content of the text-entry form is written to the file. Be careful, no sanity checks are made. Wrong configuration may stop Pi1541 from working after reboot.
-
-![](docs/update.png)
-
-Updates of Pi1541 kernel images require the correct filename, which must match the Pi model and the line `kernel=...` in `config.txt`. Once the filename is correct, files are overridden on the SDCard, no backup is made!
-<br />
-
-![](docs/logging.png)
-
-Log outputs of boot and recent debug messages. Controlled via `cmdline.txt` -> `loglevel = 4`
-<br />
-
 
 The codebase is the publically available Pi1541 code, V1.24 (as of Jan. 2024) + patched to 1.25 (as of July 2025) with some improvements:
 
@@ -253,9 +119,10 @@ The codebase is the publically available Pi1541 code, V1.24 (as of Jan. 2024) + 
 - as a reset button is missing on most PIs, this is mapped to the button combo which selects DriveID 11 (a rare use-case for me)
 - added support for a SH1107 based LCD featuring 128x128 pixel resolution (see note above on I2Cs and pull-up resistors in case it doesn't work)
 - SoundOnGPIO = -1 turns sound completely off
+- Improved SRQ line handling for Burstmode
 
 Still the legacy code can be built with support for all supported hardware variants, include PiZero, Pi1 and Pi2 variants - see build chapter _Build_.
-The floppy emulation is entirely untouched, so it's as good as it was/is in V1.25 - which is pretty good, IMHO! **Credits to Steve!**
+The floppy/CMD-HD emulation is mostly untouched. **Credits to Steve!**
 As the original source builds are provided in `orig-build`, the version using circle appends 'C', e.g. when displayed on the LCD.
 <br />
 
@@ -332,17 +199,64 @@ However, the code compiles and runs in principle on those platforms; due to the 
 
 For Pi3B models there're further parameters set in `config.txt`: `temp_soft_limit=70` and `temp_limit=80`. PI3B+3A+'s protect themselves by down-clocking from 1400MHz to 1200MHz when reaching the `temp_soft_limit`. This may degrade compatibility for complex fast-loaders.
 
-## TODOs
-
-- You tell me!
-
 ## What will not come
 
 - PiZero support for circle, as it doesn't make sense due to lack of network support
 - Circle Support for all variants of Pi1 and Pi2, as I don't have those to test
 - Pi5 support - with support from @rsta, I found that the GPIO performance of the Pi5 is significantly slower than on earlier models due to its changed hardware architecture. Even with some tweaking, Pi1541 misses cycles and emulation breaks. The code is prepared for Pi5, but as of now not working; maybe never will.
 - Pico2/ESP32 support; compilation compatibility is called obsolete and may disappear any time.
-  
+
+## Webserver & network
+
+If enabled (see below), network is activated in the background. For Wifi it may take a few seconds to connect and retreive the IP Address via DHCP. One can chose a static network configuration for faster startup, see below.
+The IP address is briefly shown on the LCD, once received. One can check the IP address on the screen (HDMI).
+
+<br />
+The webserver controls the main emulation loop (e.g. uploads finished) by global variables. Access to the SDCard Filesystem is not synchronized or otherwise protected. If an (C64-) application writes to its disk, respectivley to the disk-image on Pi1541 and in parallel the webserver is used to upload the very same image, file-corruption or even file-system corruption may occur. The server and parallel emulation seems quite independent. I've tested a critical fastloader(Ghost'n'Goblins Arcade) and uploading in parallel successfully.
+
+One can also use `curl` to script the upload - this may be usefull to be included in your build-process or bulk upload into `/1541` or other directories. 
+For your convenience a shell-script `pi1541-util.sh` is provided to hide the complex commandline:
+```
+$ ./pi1541-util.sh -h
+Usage: mount from index: ./pi1541-util.sh [-i <index-file>] [-pi http://my.pi.local.address ] search [num]
+Defaults: -i 1541.txt -pi http://pi1541.lan
+Usage: generate image from running Pi1541: ./pi1541-util.sh -g [-i <index-file> ]
+writes a file 1541.txt in the current host directory, using filename specified by (-i)
+Usage: upload files/directories: ./pi1541-util.sh [-pi http://my.pi1541.local.address ] [-d dest-dir] -u dir|file [dir|file ...]
+uploads (-u) are pushed to /1541 or below if specified with (-d)
+Use export PI1541=http://my.pi1541.local.address to avoid option [pi]
+
+e.g. upload
+$ ./pi1541-util.sh -d test-dir4 -u wonderland_xiv Xetris\ -\ Destiny.d64 
+Using http://192.168.1.31...
+uploading directory wonderland_xiv...
+creating directory test-dir4/wonderland_xiv
+uploading wonderland_xiv_s1.d64 to test-dir4/wonderland_xiv
+uploading wonderland_xiv_s1.png to test-dir4/wonderland_xiv
+uploading wonderland_xiv_s2.d64 to test-dir4/wonderland_xiv
+uploading wonderland_xiv_s4.d64 to test-dir4/wonderland_xiv
+uploading wonderland_xiv_s3.d64 to test-dir4/wonderland_xiv
+uploading file Xetris - Destiny.d64 to test-dir4
+
+e.g. mount
+$ ./pi1541-util.sh -g armalyte
+Using http://192.168.1.31...
+generating index 1541.txt
+searching for armalyte
+
+Matching images:
+
+1:/armalyte.d64
+2:/demos/deus/armalyte.d64
+3:/Games/armalyte.d64
+
+Disk: 2
+
+mounting /demos/deus/armalyte.d64
+curl -s http://192.168.1.31/mount-imgs.html?%5BMOUNT%5D&2F%2Fdemos%2Fdeus%2Farmalyte.d64
+```
+_Note_: not all error cases of e.g. wrongly supplied paths could be handled, so curl may report success without the desired effect. Scripting in general (e.g. with other commands [DEL], etc.), may work but you can mess up your SDCard easily.
+
 # Additional Options in `options.txt`
 
 The following options control new functions available:
@@ -440,13 +354,56 @@ useDHCP = 1 // get network config automatically, else set to '0' and define stat
 //DefaultGateway = 192.168.1.1
 //DNSServer = 192.168.1.1
 ```
+
+# Galery
+
+![](docs/upload-manage.png)
+<br />
+
+Note: checking the <i>Automount-image</i> checkbox, uploads and overrides the default automount image automatically inserts it in the caddy. This allows an efficient development workflow, IMHO.
+
+When uploading directories, the browser may ask if you're sure. You still need to click the `Upload Directory` button to really upload!
+
+![](docs/mount.png)
+
+<br />
+
+![](docs/mount-cmdhd.png)
+
+Select image for preview and mount it.
+<br />
+
+Printer page including preview.
+
+|||
+|--|--|
+|![](docs/plotter.png)|![](docs/mps803.png)|
+|![](docs/geosprint.png)|![](docs/colorprint.png)|
+
+
+<br />
+
+![](docs/edit-config.png)
+<br />
+
+A simple text-entry form based configuration editor is provided. Once uploaded potentially existing files on the SDCard are backuped by adding `.BAK` and then the content of the text-entry form is written to the file. Be careful, no sanity checks are made. Wrong configuration may stop Pi1541 from working after reboot.
+
+![](docs/update.png)
+
+Updates of Pi1541 kernel images require the correct filename, which must match the Pi model and the line `kernel=...` in `config.txt`. Once the filename is correct, files are overridden on the SDCard, no backup is made!
+<br />
+
+![](docs/logging.png)
+
+Log outputs of boot and recent debug messages. Controlled via `cmdline.txt` -> `loglevel = 4`
+<br />
+
 # Know Bugs
 
 - Plugging/Unplugging USB stick is in general not recommended and unstable.
 - Up to 3 USB drives show up, should be possible to have 4, but it didn't work in my setup: error FR_NOT_READY (3)
 - D81 LST mounted set. Changing images works; but if one just loads '$' then always the directory of the first image is loaded from the host.
 - PiZero2W won't run stable with HDMI enabled @1400 Mhz -> keep HDMI disabled (`DisableHDMI = 1`) or reduce clock-speed in `config.txt`.
-- Printer preview may not be visible, if user changed to another medium, like USB0. Switch back to SDCard before entering menu Print.
 
 # Checkout & Build
 
@@ -669,6 +626,53 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
  
 You should have received a copy of the GNU General Public License along with Pi1541. If not, see <http://www.gnu.org/licenses/>.
+
+# History
+
+## News V2.4 vs. V2.3.1
+
+- PNG numbers are now 3 digit to be sorted properly when many pages are printed.
+- Fix printer menu spool directory path handling - finally.
+- Fix to save images correctly, when printing has happened in-between.
+- Don't override spoolfiles, check only done for PDF extension.
+- Printer drivers can now be selected via the WebUI.
+- Direct print support, see below section printing, currently to be activated via WebUI.
+- Rename 1520 driver to mps1520 -> update your options.txt
+- Generate PWG Raster files to prepare for network printing
+- Temperature optimization: headless LCD update is now done by network core and core 0 not used for pi1541
+- Added a workaround to patch PWM (see https://github.com/rsta2/circle/issues/734).
+- Added printer DMA sound, see options below, how to activate
+- Preview of printpage(s), generation of .pdf for convenient postprocessing for new drivers
+- Added more printer drivers: mps801,mps802,mps803,nl10,mps1520 - credits to the Vice team for the drivers and Copilot GPT-6 Luna for merging support
+- Support secondary address 7 to switch to secondary character set
+- Make printer buffer allocation dynamic
+- Write raw printer dump file, usable for offline postprocessing (e.g. via petlp)
+- Move network back to run on core 2 and implement toggle on/off via longpress ENTER in IEC Emulation Mode. See options below.
+- default `config.txt` reduces overclocking to 1350MHz for PiZero2 to improve stability
+- Added basic printer emulator, petlp driver, for credits see: https://codeberg.org/majick/petlp
+- Run network on core 0 (along with HDMI output if activated)
+
+## News V2.3.1 vs. V2.3
+
+- CMD-HD receives time from network
+- Fix webserver to use UTF-8, so international characters can be used in `options.txt` e.g. in comments
+- Fixed SRQ plot
+
+## News V2.3 vs V2.1
+
+- Moved circle-stdlib/circle to recent step v21/51.1.1, enables hidden WiFi. *Note building requires new compiler toolchain (15.2.rel1)*, see below
+- Preview of CMD-HD partitions shows partition table
+- Merged easier handling for switching device IDs and ROMs via long-press of BACK and INSERT, credits to @Bobbel (and ChatGPT)
+- Merge CMD-HD support, see https://github.com/xlar54/PiCMD
+- Added /web/web-upload.html to support upload of the new UI components. Webproxy, dns-cache, TLS support
+- Moved to circle-stdlib/circle to recent step 51. *Note building requires new compiler toolchain (15.2.rel1)*, see below
+- Fixed crash when Pi4 is used with USB sticks
+- Fixed 'CD' command for dos1541
+- allow 32kB 1541 Roms, should fix SJD
+- Support to extract/preview .zip archives
+- webserver now hands out files from /web
+- stats show current mounted image
+- Fixed 'CD' command to exit emulation
 
 # Pi1541
 
