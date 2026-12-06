@@ -390,7 +390,7 @@ bool IPPClient::Print(const char *out_buf, size_t blen,
         DEBUG_LOG("%s: receive header failed, hlen = %d, bl = %d", __FUNCTION__, hlen, bl);
         return false;
     }
-    j = fbinary(&pBuffer[hlen], &pBuffer[hlen], "HTTP/1.1 200 OK", strlen("HTTP/1.1 200 OK"));
+    j = fbinary(&pBuffer[0], &pBuffer[hlen], "HTTP/1.1 200 OK", strlen("HTTP/1.1 200 OK"));
     pBuffer[hlen] = '\0';
     if (!j)
         DEBUG_LOG("%s: IPP print-job returned:%s\n", __FUNCTION__, pBuffer);

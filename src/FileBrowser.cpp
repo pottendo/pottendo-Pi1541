@@ -1269,6 +1269,7 @@ void FileBrowser::UpdateInputFolders()
 			// Cycle D08 -> D09 -> D10 -> D11 -> D08.
 			u8 nextDevice = (*deviceID >= 8 && *deviceID < 11) ? (*deviceID + 1) : 8;
 			GlobalSetDeviceID(nextDevice);
+			options.SetDeviceID(nextDevice);
 			ShowDeviceAndROM();
 		}
 		else if (ROMOrDevice == INPUT_FUNCTION_CYCLE_ROM)

@@ -2,9 +2,57 @@
 
 This is an optional port of Pi1541 (V1.25 Beta F) to the current Circle bare metal library (as of June 2026, Step 51).
 
+# What's pottendo-Pi1541 vs. Pi1541
+
+Almost all Pi model specific bindings which have a counterparts in Circle have been removed. This allows to use the potential of Circle to extend Pi1541 with new functionalities. 
+A web-server has been added which features the WebUI:
+- PiCMD Emulator
+- Printer emulator. Check details below.
+- Manage Upload and SDCard
+  - support USB drives in WebUI, image files must be located under directory '/1541' on the USB drives/sticks.
+  - support to rename of files/dirs on SDCard/USB via WebUI
+  - upload of images and directory trees to the SDCard/USB
+  - delete of files & directories
+  - download files
+  - create directory
+  - create new diskimages, use extension to select between .d64, .g64 or .d81 formats
+  - create LST files from current directory
+  - LST support for D81 images, limitation: Mix D81 with others in one .LST file won't work, see also 'bugs' below.
+  - Support to create/edit .txt, .nfo or .lst files
+  - show icons (.png) if exists for images
+  - script to upload files or directories via commandline
+  - script to mount from an index via commandline, index can be generated
+- Mount Images
+  - mount images, LST files
+  - image content preview, including D81 images
+  - image preview
+- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1581 emulators
+- Support edit of _options.txt_, _config.txt_ and _.LST_ files
+- Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
+- View & Download log-messages
+- Show DeviceID in stats
+- Easier handling for switching device IDs and ROMs via long-press of BACK and INSERT (in IEC Emulation mode)
+- Toggle network via long-press ENTER (in IEC Emulation mode)
+- Reboot of Pi1541
+- Support firmware update from USB (untested!)
+- IEC command fix for partition parsing, credits to RetroNynjah
+- Improved rotary support - Credits to hgryska
+- Configure web-memory profile (see new options below)
+- Minor changes: remove debuglogs
+- Bugfixes: navigate dirs with spaces in names over several levels, proper filename for PRG when mounted
+            3A+ kernel name for upload, create image supports .g64, ...
+
+Some further ideas:
+- you tell me!
+
+Credits to Steve (@pi1541) [Pi1541](https://cbm-pi1541.firebaseapp.com/) and [Pi1541-github](https://github.com/pi1541/Pi1541), Scott (@xlar54) [PiCMD](https://github.com/xlar54/PiCMD), Rene (@rsta2) [circle](https://github.com/rsta2/circle), Stephan (@smuehlst) [circle-stdlib](https://codeberg.org/larchcone/circle-stdlib.git) for the brilliant base packages! Also some credit goes to @hpingel, [Network SK64](sk64), where I got the inspiration how to implement the webserver.
+
+Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
+
 ## News V2.5 vs. V2.4
 
 V2.5Beta 3
+- Fix deviceID reset, when deviceID was changed with long-press
 - Ai-supported merge of the 1541 Ultimate printer drivers, credits to all contributors to https://github.com/GideonZ/1541ultimate/tree/master 
 
 V2.5Beta 2
@@ -60,53 +108,6 @@ V2.5Beta 1
 - webserver now hands out files from /web
 - stats show current mounted image
 - Fixed 'CD' command to exit emulation
-
-# What's pottendo-Pi1541 vs. Pi1541
-
-Almost all Pi model specific bindings which have a counterparts in Circle have been removed. This allows to use the potential of Circle to extend Pi1541 with new functionalities. 
-A web-server has been added which features the WebUI:
-- PiCMD Emulator
-- Printer emulator. Check details below.
-- Manage Upload and SDCard
-  - support USB drives in WebUI, image files must be located under directory '/1541' on the USB drives/sticks.
-  - support to rename of files/dirs on SDCard/USB via WebUI
-  - upload of images and directory trees to the SDCard/USB
-  - delete of files & directories
-  - download files
-  - create directory
-  - create new diskimages, use extension to select between .d64, .g64 or .d81 formats
-  - create LST files from current directory
-  - LST support for D81 images, limitation: Mix D81 with others in one .LST file won't work, see also 'bugs' below.
-  - Support to create/edit .txt, .nfo or .lst files
-  - show icons (.png) if exists for images
-  - script to upload files or directories via commandline
-  - script to mount from an index via commandline, index can be generated
-- Mount Images
-  - mount images, LST files
-  - image content preview, including D81 images
-  - image preview
-- Edit of _options.txt_ and _config.txt_
-- Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
-- View & Download log-messages
-- Show DeviceID in stats
-- Easier handling for switching device IDs and ROMs via long-press of BACK and INSERT (in IEC Emulation mode)
-- Toggle network via long-press ENTER (in IEC Emulation mode)
-- Reboot of Pi1541
-- Support firmware update from USB (untested!)
-- IEC command fix for partition parsing, credits to RetroNynjah
-- Improved rotary support - Credits to hgryska
-- Configure web-memory profile (see new options below)
-- Minor changes: remove debuglogs
-- Bugfixes: navigate dirs with spaces in names over several levels, proper filename for PRG when mounted
-            3A+ kernel name for upload, create image supports .g64, ...
-
-Some further ideas:
-- Make some options changeable via a WebGUI controls: e.g. drive number, etc.
-- ...
-
-Credits to Steve (@pi1541) [Pi1541](https://cbm-pi1541.firebaseapp.com/) and [Pi1541-github](https://github.com/pi1541/Pi1541), Scott (@xlar54) [PiCMD](https://github.com/xlar54/PiCMD), Rene (@rsta2) [circle](https://github.com/rsta2/circle), Stephan (@smuehlst) [circle-stdlib](https://codeberg.org/larchcone/circle-stdlib.git) for the brilliant base packages! Also some credit goes to @hpingel, [Network SK64](sk64), where I got the inspiration how to implement the webserver.
-
-Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
 
 # Installation
 
@@ -220,6 +221,10 @@ MPS803 Driver
 ![](docs/geosprint.png)
 
 GEOS printoutput
+
+![](docs/colorprint.png)
+
+1541ultimate EPSON Fx80 driver color print
 
 <br />
 
