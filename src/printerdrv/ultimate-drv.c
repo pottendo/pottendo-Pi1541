@@ -12,6 +12,7 @@ extern const unsigned char *prBuffer4vicedrv;
 extern size_t bufferlen;
 
 int ultimate_mps_begin(const char *path, int pdf,
+                       const char *pwg_path,
                        ultimate_model_t model,
                        const PrinterAttr *attributes);
 int ultimate_mps_feed(const uint8_t *data, size_t size,
@@ -19,6 +20,7 @@ int ultimate_mps_feed(const uint8_t *data, size_t size,
 int ultimate_mps_finish(void);
 
 static char *session_path;
+static char *session_pwg_path;
 static int session_pdf;
 static int session_active;
 static ultimate_model_t session_model;
@@ -55,7 +57,9 @@ int ultimatepr_finish(void)
     }
     result = ultimate_mps_finish();
     free(session_path);
+    free(session_pwg_path);
     session_path = NULL;
+    session_pwg_path = NULL;
     session_active = 0;
     session_pdf = 0;
     session_model = ULTIMATE_MODEL_CBM;
@@ -66,6 +70,7 @@ int ultimatepr_finish(void)
 int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
 {
     const char *path = NULL;
+    const char *pwg_path = NULL;
     unsigned int secondary_address = 0;
     unsigned long parsed_secondary;
     char *end;
@@ -111,9 +116,12 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
                 DEBUG_LOG("Invalid Ultimate printer model '%s'.", name);
                 return EXIT_FAILURE;
             }
+        } else if (strcmp(argv[arg], "--pwg") == 0
+                   && arg + 1 < argc) {
+            pwg_path = argv[++arg];
         } else {
             DEBUG_LOG("Usage: ultimate-drv --png|--pdf path --secaddr 0-15 "
-                      "--model cbm|epsonfx80|ibmpp|ibmgp");
+                      "--model cbm|epsonfx80|ibmpp|ibmgp [--pwg path]");
             return EXIT_FAILURE;
         }
     }
@@ -122,9 +130,16 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
         DEBUG_LOG("Ultimate printer output path is required.");
         return EXIT_FAILURE;
     }
+    if (pwg_path != NULL && (pwg_path[0] == '\0' || !pdf)) {
+        DEBUG_LOG("Ultimate PWG output requires a nonempty path and PDF mode.");
+        return EXIT_FAILURE;
+    }
     if (session_active) {
         if (strcmp(path, session_path) != 0 || pdf != session_pdf
             || model != session_model
+            || (pwg_path == NULL) != (session_pwg_path == NULL)
+            || (pwg_path != NULL
+                && strcmp(pwg_path, session_pwg_path) != 0)
             || !same_attributes(attributes, &session_attributes)) {
             DEBUG_LOG("Ultimate printer settings changed before finishing "
                       "the current output.");
@@ -132,13 +147,23 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
         }
     } else {
         session_path = duplicate_string(path);
-        if (session_path == NULL) {
+        if (pwg_path != NULL) {
+            session_pwg_path = duplicate_string(pwg_path);
+        }
+        if (session_path == NULL
+            || (pwg_path != NULL && session_pwg_path == NULL)) {
             DEBUG_LOG("Cannot retain Ultimate printer output path.");
+            free(session_path);
+            free(session_pwg_path);
+            session_path = NULL;
+            session_pwg_path = NULL;
             return EXIT_FAILURE;
         }
-        if (ultimate_mps_begin(path, pdf, model, attributes) != 0) {
+        if (ultimate_mps_begin(path, pdf, pwg_path, model, attributes) != 0) {
             free(session_path);
+            free(session_pwg_path);
             session_path = NULL;
+            session_pwg_path = NULL;
             return EXIT_FAILURE;
         }
         session_pdf = pdf;

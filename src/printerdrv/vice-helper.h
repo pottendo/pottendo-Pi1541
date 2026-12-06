@@ -58,6 +58,7 @@ int vice_helper_file_printf(vice_helper_file_t *file, const char *format, ...);
 int vice_helper_puts(const char *string);
 int vice_helper_file_flush(vice_helper_file_t *file);
 long vice_helper_file_tell(vice_helper_file_t *file);
+int vice_helper_file_seek(vice_helper_file_t *file, long offset);
 int vice_helper_file_error(vice_helper_file_t *file);
 int vice_helper_snprintf(char *buffer, size_t size, const char *format, ...);
 

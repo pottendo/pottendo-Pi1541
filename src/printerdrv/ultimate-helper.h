@@ -17,10 +17,11 @@ typedef enum {
 extern "C" {
 #endif
 
-int ultimate_output_begin(const char *path, int pdf,
+int ultimate_output_begin(const char *path, int pdf, const char *pwg_path,
                           const PrinterAttr *attributes);
 int ultimate_output_page(const char *filename, const uint8_t *png,
-                         size_t png_size);
+                         size_t png_size, const uint8_t *bitmap,
+                         const uint8_t *palette);
 void ultimate_output_mark_failed(void);
 int ultimate_output_finish(void);
 

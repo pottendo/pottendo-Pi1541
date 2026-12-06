@@ -356,7 +356,7 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 lext = ".pdf";
             get_prspool(output_path, gfx ? ".png" : ".pdf");
             string secaddr = to_string(channel->secondaryAddress);
-            char *argv[] = {
+            char *argv[10] = {
                 const_cast<char *>("ultimate-drv"),
                 const_cast<char *>(gfx ? "--png" : "--pdf"),
                 const_cast<char *>(output_path.c_str()),
@@ -365,7 +365,19 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 const_cast<char *>("--model"),
                 const_cast<char *>(ultimate_model.c_str()),
                 nullptr};
-            ret = ultimatepr_main(7, argv, &attributes);
+            if (gfx)
+            {
+                ret = ultimatepr_main(7, argv, &attributes);
+            }
+            else
+            {
+                string pwg_output_path;
+                get_prspool(pwg_output_path, ".pwg");
+                argv[7] = const_cast<char *>("--pwg");
+                argv[8] = const_cast<char *>(pwg_output_path.c_str());
+                argv[9] = nullptr;
+                ret = ultimatepr_main(9, argv, &attributes);
+            }
         }
         else
         {
@@ -465,15 +477,25 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
             res += "Direct print: connect failed.";
         else
         {
+            string direct_output_path = output_path;
             const char *document_format = "application/pdf";
-            if (d != "ultimate")
+            if (d == "ultimate")
             {
-                size_t ext = output_path.rfind(".pdf");
-                output_path.replace(ext, 4, ".pwg");
+                get_prspool(direct_output_path, ".pwg");
                 document_format = "image/pwg-raster";
             }
-            res += "Direct print: printing... <i>" + output_path + "</i><br />";
-            open2print(ipp_client, output_path, res, document_format);
+            else if (d != "petlp")
+            {
+                size_t ext = direct_output_path.rfind(".pdf");
+                direct_output_path.replace(ext, 4, ".pwg");
+                document_format = "image/pwg-raster";
+            }
+            else
+            {
+                document_format = "application/postscript";
+            }
+            res += "Direct print: printing... <i>" + direct_output_path + "</i><br />";
+            open2print(ipp_client, direct_output_path, res, document_format);
             res += "<br />";
         }
     }

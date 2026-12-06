@@ -38,7 +38,9 @@
 #ifdef PI1541_PRINTER_ADAPTER
 extern "C" int ultimate_printer_save_page(const char *filename,
                                             const uint8_t *buffer,
-                                            size_t size);
+                                            size_t size,
+                                            const uint8_t *bitmap,
+                                            const uint8_t *palette);
 extern "C" void ultimate_output_mark_failed(void);
 #endif
 
@@ -917,7 +919,8 @@ MpsPrinter::Print(const char * filename)
     DBGMSG("ended PNG encoder, now saving");
 
 #ifdef PI1541_PRINTER_ADAPTER
-    if (ultimate_printer_save_page(filename, buffer, outsize) != 0)
+    if (ultimate_printer_save_page(filename, buffer, outsize, bitmap,
+                                   lodepng_state.info_png.color.palette) != 0)
     {
         printf("Saving printer page %s failed\n", filename);
     }

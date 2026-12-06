@@ -210,6 +210,12 @@ long vice_helper_file_tell(vice_helper_file_t *file)
     return ftell(file->stream);
 }
 
+int vice_helper_file_seek(vice_helper_file_t *file, long offset)
+{
+    return file == NULL || offset < 0 ? -1
+        : fseek(file->stream, offset, SEEK_SET);
+}
+
 int vice_helper_file_error(vice_helper_file_t *file)
 {
     return ferror(file->stream);
@@ -548,6 +554,18 @@ long vice_helper_file_tell(vice_helper_file_t *file)
     }
     position = f_tell(&file->stream);
     return position <= (FSIZE_t)LONG_MAX ? (long)position : -1;
+}
+
+int vice_helper_file_seek(vice_helper_file_t *file, long offset)
+{
+    if (file == NULL || file->type != VICE_HELPER_FILE || !file->owned
+        || offset < 0 || f_lseek(&file->stream, (FSIZE_t)offset) != FR_OK) {
+        if (file != NULL) {
+            file->error = 1;
+        }
+        return -1;
+    }
+    return 0;
 }
 
 int vice_helper_file_error(vice_helper_file_t *file)

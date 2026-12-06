@@ -28,6 +28,7 @@ static int make_output_basename(const char *path, char *base, size_t size)
 }
 
 extern "C" int ultimate_mps_begin(const char *path, int pdf,
+                                    const char *pwg_path,
                                     ultimate_model_t model,
                                     const PrinterAttr *attributes)
 {
@@ -73,7 +74,7 @@ extern "C" int ultimate_mps_begin(const char *path, int pdf,
     if (printer == NULL) {
         return -1;
     }
-    if (ultimate_output_begin(path, pdf, attributes) != 0) {
+    if (ultimate_output_begin(path, pdf, pwg_path, attributes) != 0) {
         return -1;
     }
 
@@ -121,8 +122,10 @@ extern "C" int ultimate_mps_finish(void)
 
 extern "C" int ultimate_printer_save_page(const char *filename,
                                             const uint8_t *buffer,
-                                            size_t size)
+                                            size_t size,
+                                            const uint8_t *bitmap,
+                                            const uint8_t *palette)
 {
-    return ultimate_output_page(filename, buffer, size);
+    return ultimate_output_page(filename, buffer, size, bitmap, palette);
 }
 
