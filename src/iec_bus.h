@@ -325,6 +325,8 @@ enum VIAPortPins
 	VIAPORTPINS_CLOCKIN = 0x04,	//pb2
 	VIAPORTPINS_CLOCKOUT = 0x08,//pb3
 	VIAPORTPINS_ATNAOUT = 0x10,	//pb4
+	VIAPORTPINS_DEVSEL0 = 0x20,	//pb5
+	VIAPORTPINS_DEVSEL1 = 0x40,	//pb6
 	VIAPORTPINS_ATNIN = 0x80	//bp7
 };
 
@@ -642,6 +644,7 @@ public:
 	void ReadBrowseMode(void);
 	void ReadGPIOUserInput(bool minimalCheck = false);
 	void ReadEmulationMode1541(void);
+	void ReadEmulationMode1571(void);
 	void ReadEmulationMode1581(void);
 
 	void WaitUntilReset(void)
@@ -1003,10 +1006,18 @@ public:
 	inline u8 GetDeviceID() { return device_id; }
 	inline void SetDeviceID(u8 d) { device_id = d; }
 	inline bool IsDataSetToOut() { return DataSetToOut; }
-	//inline bool IsAtnaDataSetToOut() { return AtnaDataSetToOut; }
+	inline bool IsAtnaDataSetToOut() { return AtnaDataSetToOut; }
 	inline bool IsClockSetToOut() { return ClockSetToOut; }
 	inline bool IsReset() { return Resetting; }
-
+	inline void SetViaAtna(bool value) { VIA_Atna = value; }
+	inline void SetViaData(bool value) { VIA_Data = value; }
+	inline void SetViaClock(bool value) { VIA_Clock = value; }
+	inline void SetAtnDataSetToOut(bool value) { AtnaDataSetToOut = value; }
+	inline void SetDataSetToOut(bool value) { DataSetToOut = value; }
+	inline void SetClockSetToOut(bool value) { ClockSetToOut = value; }
+	inline bool GetViaAtna() { return VIA_Atna; }
+	inline bool GetViaData() { return VIA_Data; }
+	inline bool GetViaClock() { return VIA_Clock; }
 	inline void WaitWhileAtnAsserted()
 	{
 		while (IsAtnAsserted())

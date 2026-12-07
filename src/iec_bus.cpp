@@ -544,6 +544,125 @@ void IEC_Bus::ReadEmulationMode1581(void)
 
 	Resetting = !ignoreReset && ((gplev0 & PIGPIO_MASK_IN_RESET) == (invertIECInputs ? PIGPIO_MASK_IN_RESET : 0));
 }
+
+void IEC_Bus::ReadEmulationMode1571(void)
+{
+	bool AtnaDataSetToOutOld = AtnaDataSetToOut;
+	IOPort* portB = port;//pi1571.VIA[0].GetPortB();
+	//m6522* VIA = &pi1571.VIA[0];
+
+	gplev0 = read32(ARM_GPIO_GPLEV0);
+
+#ifndef REAL_XOR
+	bool ATNIn = (gplev0 & PIGPIO_MASK_IN_ATN) == (invertIECInputs ? PIGPIO_MASK_IN_ATN : 0);
+	if (PI_Atn != ATNIn)
+	{
+		PI_Atn = ATNIn;
+
+		//DEBUG_LOG("A%d\r\n", PI_Atn);
+		//if (port)
+		{
+			if ((portB->GetDirection() & 0x10) != 0)
+			{
+				// Emulate the XOR gate UD3
+				// We only need to do this when fully emulating, iec commands do this internally
+				AtnaDataSetToOut = (VIA_Atna != PI_Atn);
+			}
+
+			portB->SetInput(VIAPORTPINS_ATNIN, ATNIn);	//is inverted and then connected to pb7 and ca1
+			//if (ATNIn)
+			//{
+			//	DEBUG_LOG("CA1 %d\r\n", cnti);
+			//	cnti++;
+			//	if (cnti == 3)
+			//		bLoggingCYCs = true;
+			//}
+			VIA->InputCA1(ATNIn);
+		}
+	}
+
+	if (portB && (portB->GetDirection() & 0x10) == 0)
+		AtnaDataSetToOut = false; // If the ATNA PB4 gets set to an input then we can't be pulling data low. (Maniac Mansion does this)
+
+	// moved from PortB_OnPortOut
+	if (AtnaDataSetToOut)
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+
+	if (!AtnaDataSetToOut && !DataSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool DATAIn = (gplev0 & PIGPIO_MASK_IN_DATA) == (invertIECInputs ? PIGPIO_MASK_IN_DATA : 0);
+		//if (PI_Data != DATAIn)
+		{
+			PI_Data = DATAIn;
+			portB->SetInput(VIAPORTPINS_DATAIN, DATAIn);	// VIA DATAin pb0 output from inverted DIN 5 DATA
+		}
+	}
+	else
+	{
+		PI_Data = true;
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+	}
+#else
+	bool ATNIn = (gplev0 & PIGPIO_MASK_IN_ATN) == (invertIECInputs ? PIGPIO_MASK_IN_ATN : 0);
+	if (PI_Atn != ATNIn)
+	{
+		PI_Atn = ATNIn;
+
+		//DEBUG_LOG("A%d\r\n", PI_Atn);
+		//if (port)
+		{
+			portB->SetInput(VIAPORTPINS_ATNIN, ATNIn);	//is inverted and then connected to pb7 and ca1
+			VIA->InputCA1(ATNIn);
+		}
+	}
+
+	if (!DataSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool DATAIn = (gplev0 & PIGPIO_MASK_IN_DATA) == (invertIECInputs ? PIGPIO_MASK_IN_DATA : 0);
+		//if (PI_Data != DATAIn)
+		{
+			PI_Data = DATAIn;
+			portB->SetInput(VIAPORTPINS_DATAIN, DATAIn);	// VIA DATAin pb0 output from inverted DIN 5 DATA
+		}
+	}
+	else
+	{
+		PI_Data = true;
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+	}
+
+#endif
+	if (!ClockSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool CLOCKIn = (gplev0 & PIGPIO_MASK_IN_CLOCK) == (invertIECInputs ? PIGPIO_MASK_IN_CLOCK : 0);
+		//if (PI_Clock != CLOCKIn)
+		{
+			PI_Clock = CLOCKIn;
+			portB->SetInput(VIAPORTPINS_CLOCKIN, CLOCKIn); // VIA CLKin pb2 output from inverted DIN 4 CLK
+		}
+	}
+	else
+	{
+		PI_Clock = true;
+		portB->SetInput(VIAPORTPINS_CLOCKIN, true); // simulate the read in software
+	}
+
+	if (!SRQSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool SRQIn = (gplev0 & PIGPIO_MASK_IN_SRQ) == (invertIECInputs ? 0 : PIGPIO_MASK_IN_SRQ);
+		if (PI_SRQ != SRQIn)
+		{
+			PI_SRQ = SRQIn;
+		}
+	}
+	else
+	{
+		PI_SRQ = false;
+	}
+
+	IEC_Bus::Resetting = !IEC_Bus::ignoreReset && ((IEC_Bus::gplev0 & IEC_Bus::PIGPIO_MASK_IN_RESET) == (IEC_Bus::invertIECInputs ? IEC_Bus::PIGPIO_MASK_IN_RESET : 0));
+}
+
 #endif /* PI1581 SUPPORT */
 
 void IEC_Bus::PortB_OnPortOut(void* pUserData, unsigned char status)
