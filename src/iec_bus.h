@@ -258,7 +258,7 @@ static const u32 PI_OUTPUT_MASK_GPFSEL0 = ~((1 << (PIGPIO_ATN * 3)));
 //static const u32 PI_OUTPUT_MASK_GPFSEL1 = ~((1 << 21) | (1 << 24));
 // 000 001 001 001 000 000 001 000 000 000	(bits 21 and 24 for GPIO 17 and 18 as outputs)
 //static const u32 PI_OUTPUT_MASK_GPFSEL1 = ~((1 << ((PIGPIO_OUT_SOUND - 10) * 3)) | (1 << ((PIGPIO_OUT_LED - 10) * 3)) | (1 << ((PIGPIO_CLOCK - 10) * 3)) | (1 << ((PIGPIO_DATA - 10) * 3)));
-static const u32 PI_OUTPUT_MASK_GPFSEL1 = ~((1 << ((PIGPIO_CLOCK - 10) * 3)) | (1 << ((PIGPIO_DATA - 10) * 3)));
+static const u32 PI_OUTPUT_MASK_GPFSEL1 = ~((1 << ((PIGPIO_CLOCK - 10) * 3)) | (1 << ((PIGPIO_DATA - 10) * 3)) | (1 << ((PIGPIO_SRQ - 10) * 3)));
 ///////////////////////////////////////////////////////////////////////////////////////////////
 #endif
 ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -825,7 +825,10 @@ public:
 				AtnaDataSetToOut | DataSetToOut |
 				(ClockSetToOut << 1) | out_pr1;
 
-			write32(ARM_GPIO_GPFSEL1, (myOutsGPFSEL1 & PI_OUTPUT_MASK_GPFSEL1) | outlist[sel]);
+			const unsigned srqOutput = SRQSetToOut
+				? FS_OUTPUT << ((PIGPIO_SRQ - 10) * 3)
+				: 0;
+			write32(ARM_GPIO_GPFSEL1, (myOutsGPFSEL1 & PI_OUTPUT_MASK_GPFSEL1) | outlist[sel] | srqOutput);
 #else
 			u32 im = 0, om = 0;
 			if (AtnaDataSetToOut || DataSetToOut)
@@ -836,6 +839,10 @@ public:
 				om |= (1 << PIGPIO_CLOCK);
 			else
 				im |= (1 << PIGPIO_CLOCK);
+			if (SRQSetToOut)
+				om |= (1 << PIGPIO_SRQ);
+			else
+				im |= (1 << PIGPIO_SRQ);
 #if RASPPI == 5		
 			if (im)
 				write32 (RIO0_OE (0, RIO_CLR_OFFSET), im);

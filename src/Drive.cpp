@@ -431,6 +431,7 @@ void Drive::Reset()
 	cyclesForBit = 0;
 	UE7Counter = 16;
 #endif
+	head = 0;
 	headTrackPos = 18*2;		// Start with the head over track 19 (Very later Vorpal ie Cakifornia Games) need to have had the last head movement -ve
 	CLOCK_SEL_AB = 3;		// Track 18 will use speed zone 3 (encoder/decoder (ie UE7Counter) clocked at 1.2307Mhz)
 	UpdateHeadSectorPosition();
@@ -456,10 +457,10 @@ void Drive::Reset()
 	}
 }
 
-void Drive::Insert(DiskImage* diskImage)
+void Drive::Insert(DiskImage* diskImage, bool supportD71)
 {
-	if (!diskImage || (diskImage->IsD81() || diskImage->IsD71())) 
-		return; // Can't insert D81/D82 images into 1540/1541 drives.
+	if (!diskImage || diskImage->IsD81() || (diskImage->IsD71() && !supportD71))
+		return;
 	Eject();
 	this->diskImage = diskImage;
 	UpdateHeadSectorPosition();

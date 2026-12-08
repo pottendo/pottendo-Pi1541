@@ -2060,7 +2060,6 @@ EXIT_TYPE Emulate1571(FileBrowser* fileBrowser)
 	//IEC_Bus::CIA = &pi1571.CIA;
 	//IEC_Bus::port = pi1571.CIA.GetPortB();
 
-	pi1571.drive.SetVIA(&pi1571.VIA[1]);					// move this inside reset?
 	IEC_Bus::port = pi1571.VIA[0].GetPortB();	
 	IEC_Bus::VIA = &pi1571.VIA[0];
 	pi1571.Reset();	// will call IEC_Bus::Reset();
@@ -2081,7 +2080,6 @@ EXIT_TYPE Emulate1571(FileBrowser* fileBrowser)
 		for (int cycle2MHz = 0; cycle2MHz < pi1571.GetMhz(); ++cycle2MHz)
 		{
 			iec_bus->ReadEmulationMode1571();
-
 			if (pi1571.m6502.SYNC())	// About to start a new instruction.
 			{
 				pc = pi1571.m6502.GetPC();
@@ -2195,9 +2193,8 @@ EXIT_TYPE Emulate1571(FileBrowser* fileBrowser)
 				pi1571.Update1Mhz();
 			pi1571.m6502.Step();
 			pi1571.Update();
+			iec_bus->RefreshOuts1581();
 		}
-
-		iec_bus->RefreshOuts1581();	// Now output all outputs.
 
 		//if (cycleCount >= FAST_BOOT_CYCLES)	// cycleCount is used so we can quickly get through 1541's self test code. This will make the emulated 1541 responsive to commands asap. During this time we don't need to set outputs.
 		{
@@ -2272,19 +2269,18 @@ EXIT_TYPE Emulate1571(FileBrowser* fileBrowser)
 				unsigned ct = ctAfter - ctBefore;
 				if (ct > 1)
 				{
-					// If this ever occurs then we have taken too long (ie >1us) and lost a cycle.
-					// Cycle accuracy is now in jeopardy. If this occurs during critical communication loops then emulation can fail!
-					DEBUG_LOG("%s: ct = %d", __FUNCTION__, ct);
+					static unsigned timingOverrunLogCounter = 0;
+					if (++timingOverrunLogCounter == 1000000)
+					{
+						timingOverrunLogCounter = 0;
+						DEBUG_LOG("%s: cycle overrun, ct = %d\r\n", __FUNCTION__, ct);
+					}
 				}
 			} while (ctAfter == ctBefore);
 #if 0			
 		}
 #endif		
 		//ctBefore = ctAfter;
-
-		iec_bus->ReadEmulationMode1571();
-		// if (cycleCount >= FAST_BOOT_CYCLES)	// cycleCount is used so we can quickly get through 1541's self test code. This will make the emulated 1541 responsive to commands asap. During this time we don't need to set outputs.
-			iec_bus->RefreshOuts1581();	// Now output all outputs.
 
 		if (options.SoundOnGPIO() && headSoundCounter > 0)
 		{

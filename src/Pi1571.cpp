@@ -307,7 +307,6 @@ static void VIA1PortA_OnPortOut(void* pUserData, unsigned char status)
 		if (pi1571->fastSerialDirection != FAST_SERIAL_DIR_OUT)
 		{
 			pi1571->fastSerialDirection = FAST_SERIAL_DIR_OUT;
-			//DEBUG_LOG("VSO %04x %d\r\n", pc, pi1571->fastSerialDirection);
 		}
 	}
 	else
@@ -315,7 +314,6 @@ static void VIA1PortA_OnPortOut(void* pUserData, unsigned char status)
 		if (pi1571->fastSerialDirection != FAST_SERIAL_DIR_IN)
 		{
 			pi1571->fastSerialDirection = FAST_SERIAL_DIR_IN;
-			//DEBUG_LOG("VSI %04x\r\n", pc);
 		}
 	}
 
@@ -323,10 +321,20 @@ static void VIA1PortA_OnPortOut(void* pUserData, unsigned char status)
 
 	// PA7 Byte ready is set in the update
 
-	int head = (status & PORTA_PINS_SIDE0) != 0;
-	//DEBUG_LOG("SH %d %04x\r\n", head, pc);
-	//pi1571->wd177x.SetSide(head);
+	unsigned char portAOutput = pi1571->VIA[0].GetPortA()->GetOutput();
+	int head = (portAOutput & PORTA_PINS_SIDE0) != 0;
+	pi1571->wd177x.SetSide(head);
 	pi1571->drive.SetHead(head);
+}
+
+static void VIA2PortB_OnPortOut(void* pUserData, unsigned char status)
+{
+	Pi1571* pi1571 = (Pi1571*)pUserData;
+	Drive::OnPortOut(&pi1571->drive, status);
+
+	bool motorOn = pi1571->drive.IsMotorOn();
+	if (pi1571->wd177x.IsExternalMotorAsserted() != motorOn)
+		pi1571->wd177x.AssertExternalMotor(motorOn);
 }
 
 extern bool bLoggingCYCs;
@@ -361,6 +369,7 @@ void Pi1571::Initialise()
 
 	VIA[0].GetPortB()->SetPortOut(this, VIA1PortB_OnPortOut);
 	VIA[0].GetPortA()->SetPortOut(this, VIA1PortA_OnPortOut);
+	drive.SetVIA(&VIA[1], VIA2PortB_OnPortOut);
 
 	RDYDelayCount = 0;
 }
@@ -394,6 +403,7 @@ void Pi1571::Update1Mhz()
 
 void Pi1571::Update()
 {
+
 	IOPort* via1PortA = VIA[0].GetPortA();
 	//bool byteReady = drive.Update(GetMhz());
 
@@ -422,7 +432,6 @@ void Pi1571::Update()
 	//}
 
 	CIA.Execute();
-
 #if 0	
 	// SRQ is pulled high by the c128
 
@@ -461,7 +470,7 @@ void Pi1571::Update()
 		// RefreshOuts1581 held SRQ low regardless; now that it does not,
 		// the inverted clock made a C128 read nothing (empty directory).
 		iec_bus->SetFastSerialSRQ(!CIA.GetPinCNT());
-		//f81DrivingSRQ = !CIA.GetPinCNT();
+		fastSerialDrivingSRQ = !CIA.GetPinCNT();
 		//trace lines and see it this needs to set other lines
 	}
 	else
@@ -470,14 +479,23 @@ void Pi1571::Update()
 		//	- DATA is sent to SP
 		//	- CNT is sent to Fast Clock (SRQ)
 		CIA.SetPinSP(!iec_bus->GetPI_Data());	// Communication on fast serial is done before the inverter.
+		// The 1571 fast-serial direction is on VIA1 Port A, so Port B's
+		// callback does not restore its normal DATA output after a burst byte.
+		iec_bus->SetDataSetToOut(iec_bus->GetViaData());
 		// Let go of SRQ (the 74LS241 no longer drives it) and follow the
 		// line: GetPI_SRQ() is true while SRQ is low, CNT follows the level.
 		iec_bus->SetFastSerialSRQ(false);
-		// If we were still pulling SRQ low on the previous cycle, the line
-		// as read this cycle is our own drive (the read forces it low while
-		// we drive it), not the host. Skip it, or CNT sees a false low and
-		// then a rising edge: a spurious shift that misaligns every byte.
-		CIA.SetPinCNT(!iec_bus->GetPI_SRQ());
+		bool inputCNT = !iec_bus->GetPI_SRQ();
+		if (fastSerialDrivingSRQ)
+		{
+			// Track the drive's SRQ release without treating it as a host clock.
+			CIA.SetPinCNTLevel(inputCNT);
+			fastSerialDrivingSRQ = !inputCNT;
+		}
+		else
+		{
+			CIA.SetPinCNT(inputCNT);
+		}
 #if 0		
 		if (f81DrivingSRQ)
 			f81DrivingSRQ = false;
@@ -501,6 +519,8 @@ void Pi1571::Reset()
 	IOPort* CIABPortB;
 
 	fastSerialDirection = FAST_SERIAL_DIR_IN;
+	fastSerialDrivingSRQ = false;
+	byteReadyCount = 0;
 	CIA.Reset();
 	wd177x.Reset();
 	iec_bus->Reset();
@@ -533,10 +553,18 @@ void Pi1571::SetDeviceID(u8 id)
 
 void Pi1571::Insert(DiskImage* diskImage)
 {
-	drive.Insert(diskImage);
+	if (diskImage && !diskImage->IsD81())
+		drive.Insert(diskImage, true);
+	else
+	{
+		if (diskImage)
+			DEBUG_LOG("Pi1571: GCR drive does not support D81 images\r\n");
+		drive.Eject();
+	}
 //	CIA.GetPortB()->SetInput(VIAPORTPINS_PINS_WRTP, !diskImage->GetReadOnly());
 //	CIA.GetPortA()->SetInput(PORTA_PINS_DISKCHNG, true);
-	wd177x.Insert(diskImage);
+	// This WD177x model consumes D81/MFM track data, not the 1571 GCR bitstream.
+	wd177x.Insert(0);
 	this->diskImage = diskImage;
 }
 

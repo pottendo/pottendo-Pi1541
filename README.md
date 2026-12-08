@@ -687,6 +687,8 @@ Commodore Vic20
 Commodore 16
 Commodore Plus4
 
+The 1571 drive emulator also supports D71 disk images.
+
 See https://cbm-pi1541.firebaseapp.com/ for SD card and hardware configurations.
 
 In order to build the Commodore programs from the `CBM-FileBrowser_v1.6/sources/` directory, you'll need to install the ACME cross assembler, which is available at https://github.com/meonwax/acme/

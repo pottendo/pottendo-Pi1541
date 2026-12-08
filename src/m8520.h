@@ -142,8 +142,10 @@ public:
 	bool IsPCAsserted() const { return PCAsserted; }
 	void SetPinFLAG(bool value);	// active low
 	void SetPinCNT(bool value);
+	void SetPinCNTLevel(bool value);
 	bool GetPinCNT() const { return CNTPin; }
 	void SetPinSP(bool value);
+	bool SerialOutput() const { return serialPortMode == SP_MODE_OUTPUT; }
 	// Diagnostics: one line describing the serial port and timer A state.
 	int DiagDescribe(char* out, int len) const;
 	bool GetPinSP() const { return SPPin; }

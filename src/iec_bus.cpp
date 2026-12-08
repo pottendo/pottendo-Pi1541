@@ -649,7 +649,7 @@ void IEC_Bus::ReadEmulationMode1571(void)
 
 	if (!SRQSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
 	{
-		bool SRQIn = (gplev0 & PIGPIO_MASK_IN_SRQ) == (invertIECInputs ? 0 : PIGPIO_MASK_IN_SRQ);
+		bool SRQIn = (gplev0 & PIGPIO_MASK_IN_SRQ) == (invertIECInputs ? PIGPIO_MASK_IN_SRQ : 0);
 		if (PI_SRQ != SRQIn)
 		{
 			PI_SRQ = SRQIn;
@@ -657,7 +657,7 @@ void IEC_Bus::ReadEmulationMode1571(void)
 	}
 	else
 	{
-		PI_SRQ = false;
+		PI_SRQ = true;
 	}
 
 	IEC_Bus::Resetting = !IEC_Bus::ignoreReset && ((IEC_Bus::gplev0 & IEC_Bus::PIGPIO_MASK_IN_RESET) == (IEC_Bus::invertIECInputs ? IEC_Bus::PIGPIO_MASK_IN_RESET : 0));

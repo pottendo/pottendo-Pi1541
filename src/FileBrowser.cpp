@@ -1735,6 +1735,7 @@ void FileBrowser::DisplayDiskInfo(DiskImage* diskImage, const char* filenameForI
 	unsigned sectorNo = 0;
 	char name[32] = { 0 };
 	unsigned char buffer[260] = { 0 };
+	unsigned char secondSideBam[260] = { 0 };
 	int charIndex;
 	u32 fontHeight = screenMain->GetFontHeightDirectoryDisplay();
 	u32 x = 0;
@@ -1809,6 +1810,11 @@ void FileBrowser::DisplayDiskInfo(DiskImage* diskImage, const char* filenameForI
 
 	if (diskImage->GetDecodedSector(track, sectorNo, buffer))
 	{
+		const bool isD71 = diskImage->IsD71();
+		const bool hasSecondSideBam = isD71 && diskImage->GetDecodedSector(53, 0, secondSideBam);
+		if (isD71 && !hasSecondSideBam)
+			DEBUG_LOG("Cannot read D71 second-side BAM\r\n");
+
 		track = buffer[0];
 		sectorNo = buffer[1];
 
@@ -1830,6 +1836,7 @@ void FileBrowser::DisplayDiskInfo(DiskImage* diskImage, const char* filenameForI
 		int lastTrackUsed = (int)diskImage->LastTrackUsed() >> 1;	// 0..34 (or 39)
 		int bamOffset = BAM_OFFSET;
 		int guess40 = 0;
+		const int d71TracksPerSide = (int)D71_TRACKS_PER_SIDE;
 
 		x_px = bmBAMOffsetX;
 		int x_size = PNG_WIDTH/lastTrackUsed;
@@ -1858,18 +1865,35 @@ void FileBrowser::DisplayDiskInfo(DiskImage* diskImage, const char* filenameForI
 
 		for (bamTrack = 0; bamTrack <= lastTrackUsed; ++bamTrack)
 		{
-			if (bamTrack >= 35)
-				bamOffset = guess40;
+			if (isD71 && bamTrack >= d71TracksPerSide)
+			{
+				const int sideTrack = bamTrack - d71TracksPerSide;
+				if (hasSecondSideBam)
+				{
+					if ((bamTrack + 1) != 53)
+						blocksFree += buffer[221 + sideTrack];
+				}
+			}
 			else
-				bamOffset = BAM_OFFSET;
-
-			if (bamOffset && (bamTrack + 1) != 18)
-				blocksFree += buffer[bamOffset + bamTrack * BAM_ENTRY_SIZE];
+			{
+				bamOffset = bamTrack >= d71TracksPerSide ? guess40 : BAM_OFFSET;
+				if (bamOffset && (bamTrack + 1) != 18)
+					blocksFree += buffer[bamOffset + bamTrack * BAM_ENTRY_SIZE];
+			}
 
 			y_px = 0;
 			for (u32 bit = 0; bit < DiskImage::SectorsPerTrackD64(bamTrack); bit++)
 			{
-				u32 bits = buffer[bamOffset + 1 + (bit >> 3) + bamTrack * BAM_ENTRY_SIZE];
+				u32 bits;
+				if (isD71 && bamTrack >= d71TracksPerSide)
+				{
+					const int sideTrack = bamTrack - d71TracksPerSide;
+					bits = hasSecondSideBam ? secondSideBam[sideTrack * 3 + (bit >> 3)] : 0;
+				}
+				else
+				{
+					bits = buffer[bamOffset + 1 + (bit >> 3) + bamTrack * BAM_ENTRY_SIZE];
+				}
 
 				if (!guess40 && bamTrack>= 35)
 					thisColour = 0;

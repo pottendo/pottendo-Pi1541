@@ -1069,6 +1069,9 @@ static int read_dir(string name, list<string> &dir)
 		case DiskImage::D64:
 			ret = diskImage->OpenD64(&fileinfo, img_buf, bytesRead);
 			break;
+		case DiskImage::D71:
+			ret = diskImage->OpenD71(&fileinfo, img_buf, bytesRead);
+			break;
 		case DiskImage::G64:
 			ret = diskImage->OpenG64(&fileinfo, img_buf, bytesRead);
 			break;

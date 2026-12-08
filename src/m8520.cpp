@@ -142,7 +142,9 @@ void m8520::Reset()
 	serialPortRegister = 0;
 	serialShiftRegister = 0;
 	serialOutputPending = false;
-	serialBitsShiftedSoFar = 8;
+	// The port resets to input mode, whose shifter must be ready to take bits;
+	// 8 here made it ignore host bytes until CRA bit 6 was toggled.
+	serialBitsShiftedSoFar = 0;
 
 	TODActive = false;
 	TODAlarm = 0;
@@ -403,6 +405,12 @@ void m8520::SetPinCNT(bool value)
 		}
 		CNTPin = value;
 	}
+}
+
+void m8520::SetPinCNTLevel(bool value)
+{
+	if (serialPortMode == SP_MODE_INPUT)
+		CNTPin = value;
 }
 
 void m8520::SetPinSP(bool value)

@@ -61,6 +61,7 @@ public:
 	M6502 m6502;
 
 	unsigned fastSerialDirection;
+	bool fastSerialDrivingSRQ = false;
 	unsigned int RDYDelayCount;
 	bool speed2Mhz;
 

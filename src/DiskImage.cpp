@@ -83,6 +83,7 @@ static const int SECTOR_HEADER_LENGTH = 8;
 static const unsigned MAX_D64_SIZE = 0x32200 + 768;
 static const unsigned MAX_D71_SIZE = 0x55600 + 1366;
 static const unsigned MAX_D81_SIZE = 822400;
+static const unsigned D71_BAM_TRACK = 18;
 
 static const unsigned short GCR_SYNC_LENGTH = 5;
 static const unsigned short GCR_HEADER_LENGTH = 10;
@@ -171,6 +172,7 @@ void initDiskImage(void)
 DiskImage::DiskImage()
 	: readOnly(false)
 	, dirty(false)
+	, d71HasErrorInfo(false)
 	, attachedImageSize(0)
 	, fileInfo(0)
 {
@@ -244,12 +246,7 @@ void DiskImage::Close()
 
 void DiskImage::DumpTrack(unsigned track)
 {
-
-#if defined(EXPERIMENTALZERO)
-	unsigned char* src = &tracks[track << 13];
-#else
-	unsigned char* src = tracks[track];
-#endif
+	unsigned char* src = GetTrackData(track);
 	unsigned trackLength = trackLengths[track];
 	DEBUG_LOG("track = %d trackLength = %d\r\n", track, trackLength);
 	for (unsigned index = 0; index < trackLength; ++index)
@@ -432,7 +429,12 @@ void DiskImage::CloseD64()
 
 bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size)
 {
-	unsigned char errorinfo[MAXBLOCKSONDISK * 2];
+#if !defined(PI1581SUPPORT) || defined(__PICO2__) || defined(ESP32)
+	(void)fileInfo;
+	(void)diskImage;
+	(void)size;
+	return false;
+#else
 	unsigned last_track;
 	unsigned sector_ref;
 	unsigned sectors;
@@ -440,20 +442,27 @@ bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 	unsigned sectorSize;
 	unsigned char error;
 	Close();
+	memset(tracksD81, 0x55, sizeof(tracksD81));
 
 	this->fileInfo = fileInfo;
 
 	unsigned offset = 0;
+	const unsigned firstSideBamOffset = DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR * SECTOR_LENGTH;
+	const unsigned secondSideBamOffset = (BLOCKSONDISK + (D71_BAM_TRACK - 1) * SectorsPerTrackD64(0)) * SECTOR_LENGTH;
+	const bool doubleSided = (diskImage[firstSideBamOffset + 3] & 0x80) == 0;
+	unsigned char* firstSideDiskID = diskImage + firstSideBamOffset + DISKID_OFFSET_IN_DIR_BLOCK;
+	unsigned char* secondSideDiskID = diskImage + secondSideBamOffset + DISKID_OFFSET_IN_DIR_BLOCK;
 
 	if (size > MAX_D71_SIZE)
 		size = MAX_D71_SIZE;
 
 	attachedImageSize = size;
-	memset(errorinfo, SECTOR_OK, sizeof(errorinfo));
+	d71HasErrorInfo = size == (BLOCKSONDISK * 2 * 257);
+	memset(d71ErrorInfo, SECTOR_OK, sizeof(d71ErrorInfo));
 	switch (size)
 	{
 		case (BLOCKSONDISK * 2 * 257):		// 70 track image with errorinfo
-			memcpy(errorinfo, diskImage + (BLOCKSONDISK * 2 * 256), BLOCKSONDISK * 2);
+			memcpy(d71ErrorInfo, diskImage + (BLOCKSONDISK * 2 * 256), BLOCKSONDISK * 2);
 			/* FALLTHROUGH */
 		case (BLOCKSONDISK * 2 * 256):		// 70 track image w/o errorinfo
 			last_track = 70;
@@ -474,27 +483,26 @@ bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 	sector_ref = 0;
 	for (unsigned halfTrackIndex = 0; halfTrackIndex < (last_track * 2); ++halfTrackIndex)
 	{
-		//DEBUG_LOG("%s: halfTrackIndex %d, last_track = %d", __FUNCTION__, halfTrackIndex, last_track);
 		unsigned char track = (halfTrackIndex >> 1);
-#if defined(EXPERIMENTALZERO)
-		unsigned char* dest = &tracks[halfTrackIndex << 13];
-#else
-		unsigned char* dest = tracks[halfTrackIndex];
-#endif
-		trackLengths[halfTrackIndex] = trackSize[GetSpeedZoneIndexD64(track)];
+		unsigned char* dest = tracksD81[halfTrackIndex >> 1][halfTrackIndex & 1];
+		unsigned speedTrack = track % D71_TRACKS_PER_SIDE;
+		trackLengths[halfTrackIndex] = trackSize[GetSpeedZoneIndexD64(speedTrack)];
 
 		if ((halfTrackIndex & 1) == 0)
 		{
 			if (offset < size)
 			{
 				trackUsed[halfTrackIndex] = true;
-				speedZoneIndex = GetSpeedZoneIndexD64(track);
+				speedZoneIndex = GetSpeedZoneIndexD64(speedTrack);
 				sectors = sectorsPerTrack[speedZoneIndex];
 				sectorSize = GCR_SYNC_LENGTH + GCR_HEADER_LENGTH + GCR_HEADER_GAP_LENGTH + GCR_SYNC_LENGTH + GCR_SECTOR_DATA_LENGTH + gapSize[speedZoneIndex];
 				for (unsigned sectorNo = 0; sectorNo < sectors; ++sectorNo)
 				{
-					error = errorinfo[sector_ref++];
-					convert_sector_to_GCR(diskImage + offset, dest, track + 1, sectorNo, diskImage + 0x165A2, error, sectorSize);
+					error = d71ErrorInfo[sector_ref++];
+					bool secondSide = track >= D71_TRACKS_PER_SIDE;
+					unsigned headerTrack = track + 1;
+					unsigned char* diskID = doubleSided && secondSide ? secondSideDiskID : firstSideDiskID;
+					convert_sector_to_GCR(diskImage + offset, dest, headerTrack, sectorNo, diskID, error, sectorSize);
 					dest += sectorSize;
 					offset += SECTOR_LENGTH;
 				}
@@ -511,6 +519,7 @@ bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 	}
 	diskType = D71;
 	return true;
+#endif
 }
 
 bool DiskImage::WriteD71()
@@ -518,68 +527,67 @@ bool DiskImage::WriteD71()
 	if (readOnly)
 		return true;
 
-	//FIL fp;
-	//FRESULT res = f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE);
-	//if (res == FR_OK)
-	//{
-	//	u32 bytesToWrite;
-	//	u32 bytesWritten;
-
-	//	int track, sector;
-	//	BYTE id[3];
-	//	BYTE d71data[MAXBLOCKSONDISK * 256 * 2], *d71ptr;
-	//	int blocks_to_save = 0;
-
-	//	DEBUG_LOG("Writing D71 file...\r\n");
-
-	//	memset(d71data, 0, sizeof(d71data));
-
-	//	if (!GetID(34, id, tracksD81[34][0]))
-	//	{
-	//		DEBUG_LOG("Cannot find directory sector.\r\n");
-	//		return false;
-	//	}
-	//	d71ptr = d71data;
-	//	//for (track = 0; track <= 40 * 2; track += 2)
-	//	for (track = 0; track <= 35 * 2; track += 2)
-	//	{
-	//		if (trackUsed[track])
-	//		{
-	//			//printf("Track %d\n", track);
-
-	//			for (sector = 0; sector < SectorsPerTrack[track / 2]; sector++)
-	//			{
-	//				ConvertSector(track, sector, d71ptr, tracksD81[track][0]);
-	//				d71ptr += 256;
-	//				blocks_to_save++;
-	//			}
-	//		}
-	//	}
-
-	//	bytesToWrite = blocks_to_save * 256;
-	//	SetACTLed(true);
-	//	if (f_write(&fp, d71data, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
-	//	{
-	//		SetACTLed(false);
-	//		DEBUG_LOG("Cannot write d71 data.\r\n");
-	//		f_close(&fp);
-	//		return false;
-	//	}
-
-	//	f_close(&fp);
-
-	//	//f_utime(fileInfo->fname, fileInfo);
-	//	SetACTLed(false);
-
-	//	DEBUG_LOG("Converted %d blocks into D71 file\r\n", blocks_to_save);
-
-	//	return true;
-	//}
-	//else
+	if (!fileInfo)
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("Cannot write D71 image without a file name\r\n");
 		return false;
 	}
+
+	const unsigned sectorCount = BLOCKSONDISK * 2;
+	const unsigned dataSize = sectorCount * SECTOR_LENGTH;
+	const unsigned errorInfoSize = d71HasErrorInfo ? sectorCount : 0;
+	const unsigned outputSize = dataSize + errorInfoSize;
+	unsigned char* d71Data = (unsigned char*)malloc(outputSize);
+	if (!d71Data)
+	{
+		DEBUG_LOG("Cannot allocate D71 write buffer\r\n");
+		return false;
+	}
+	memset(d71Data, 0, dataSize);
+
+	unsigned char* sectorData = d71Data;
+	unsigned errorIndex = 0;
+	for (unsigned track = 0; track < D71_TRACKS_PER_SIDE * 2; ++track)
+	{
+		unsigned gcrTrack = track * 2;
+		unsigned speedTrack = track % D71_TRACKS_PER_SIDE;
+		unsigned sectors = sectorsPerTrack[GetSpeedZoneIndexD64(speedTrack)];
+		for (unsigned sector = 0; sector < sectors; ++sector)
+		{
+			if (trackUsed[gcrTrack])
+			{
+				if (ConvertSector(gcrTrack, sector, sectorData))
+					d71ErrorInfo[errorIndex] = SECTOR_OK;
+			}
+			sectorData += SECTOR_LENGTH;
+			++errorIndex;
+		}
+	}
+	if (errorInfoSize)
+		memcpy(d71Data + dataSize, d71ErrorInfo, errorInfoSize);
+
+	FIL fp;
+	FRESULT res = f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE);
+	if (res != FR_OK)
+	{
+		DEBUG_LOG("Failed to open %s for D71 write\r\n", fileInfo->fname);
+		free(d71Data);
+		return false;
+	}
+
+	UINT bytesWritten = 0;
+	SetACTLed(true);
+	bool success = f_write(&fp, d71Data, outputSize, &bytesWritten) == FR_OK && bytesWritten == outputSize;
+	SetACTLed(false);
+	if (!success)
+		DEBUG_LOG("Cannot write D71 data\r\n");
+	if (f_close(&fp) != FR_OK)
+	{
+		DEBUG_LOG("Cannot close D71 image after write\r\n");
+		success = false;
+	}
+	free(d71Data);
+	return success;
 }
 
 void DiskImage::CloseD71()
@@ -1630,19 +1638,11 @@ void DiskImage::DecodeBlock(unsigned track, int bitIndex, unsigned char* buf, in
 	int shift, i, j;
 	unsigned char gcr[5];
 	unsigned char byte;
-	unsigned char* offset;
-#if defined(EXPERIMENTALZERO)
-	unsigned char* end = &tracks[track << 13] + trackLengths[track];
-#else
-	unsigned char* end = tracks[track] + trackLengths[track];
-#endif
+	unsigned char* trackData = GetTrackData(track);
+	unsigned char* end = trackData + trackLengths[track];
 
 	shift = bitIndex & 7;
-#if defined(EXPERIMENTALZERO)
-	offset = &tracks[track << 13] + (bitIndex >> 3);
-#else
-	offset = tracks[track] + (bitIndex >> 3);
-#endif
+	unsigned char* offset = trackData + (bitIndex >> 3);
 
 	byte = offset[0] << shift;
 	for (i = 0; i < num; i++, buf += 4)
@@ -1651,11 +1651,7 @@ void DiskImage::DecodeBlock(unsigned track, int bitIndex, unsigned char* buf, in
 		{
 			offset++;
 			if (offset >= end)
-#if defined(EXPERIMENTALZERO)
-				offset = &tracks[track << 13];
-#else
-				offset = tracks[track];
-#endif
+				offset = trackData;
 		
 			if (shift)
 			{
@@ -1675,11 +1671,8 @@ void DiskImage::DecodeBlock(unsigned track, int bitIndex, unsigned char* buf, in
 int DiskImage::FindSync(unsigned track, int bitIndex, int maxBits, int* syncStartIndex)
 {
 	int readShiftRegister = 0;
-#if defined(EXPERIMENTALZERO)
-	unsigned char byte = tracks[(track << 13) + (bitIndex >> 3)] << (bitIndex & 7);
-#else
-	unsigned char byte = tracks[track][bitIndex >> 3] << (bitIndex & 7);
-#endif
+	const unsigned char* trackData = GetTrackData(track);
+	unsigned char byte = trackData[bitIndex >> 3] << (bitIndex & 7);
 	bool prevBitZero = true;
 
 	while (maxBits--)
@@ -1711,11 +1704,7 @@ int DiskImage::FindSync(unsigned track, int bitIndex, int maxBits, int* syncStar
 			bitIndex++;
 			if (bitIndex >= int(BitsInTrack(track)))
 				bitIndex = 0;
-#if defined(EXPERIMENTALZERO)
-			byte = tracks[(track << 13)+(bitIndex >> 3)];
-#else
-			byte = tracks[track][bitIndex >> 3];
-#endif
+			byte = trackData[bitIndex >> 3];
 		}
 	}
 	return -1;
@@ -1763,7 +1752,7 @@ unsigned DiskImage::LastTrackUsed()
 	unsigned i;
 	unsigned lastTrackUsed = 0;
 
-	for (i = 0; i < HALF_TRACK_COUNT; ++i)
+	for (i = 0; i < HALF_TRACK_COUNT * 2; ++i)
 	{
 		if (trackUsed[i])
 			lastTrackUsed = i;

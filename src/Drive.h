@@ -46,8 +46,13 @@ public:
 
 	void SetVIA(m6522* pVIA)
 	{
+		SetVIA(pVIA, OnPortOut);
+	}
+
+	void SetVIA(m6522* pVIA, PortOutFn portOut)
+	{
 		m_pVIA = pVIA;
-		pVIA->GetPortB()->SetPortOut(this, OnPortOut);
+		pVIA->GetPortB()->SetPortOut(this, portOut);
 	}
 
 	static void OnPortOut(void*, unsigned char status);
@@ -61,7 +66,7 @@ public:
 	void DriveLoopReadNoCycles();
 #endif
 
-	void Insert(DiskImage* diskImage);
+	void Insert(DiskImage* diskImage, bool supportD71 = false);
 	inline const DiskImage* GetDiskImage() const { return diskImage; }
 	void Eject();
 	void Reset();
@@ -70,7 +75,16 @@ public:
 	inline unsigned GetHeadBitOffset() const { return headBitOffset; }
 	inline bool IsMotorOn() const { return motor; }
 	inline bool IsLEDOn() const { return LED; }
-	inline void SetHead(unsigned headIndex) { head = headIndex; }
+	inline void SetHead(unsigned headIndex)
+	{
+		if (head != headIndex)
+		{
+			head = headIndex;
+			cachedDiskTrack = -1;
+			cachedbyteOffset = -1;
+			UpdateHeadSectorPosition();
+		}
+	}
 
 	inline unsigned char GetLastHeadDirection() const { return lastHeadDirection; } // For simulated head movement sounds
 private:
@@ -101,7 +115,7 @@ private:
 
 		if (diskImage)
 		{
-			bitsInTrack = diskImage->BitsInTrack(headTrackPos);
+			bitsInTrack = diskImage->BitsInTrack(GetDiskTrack());
 			headBitOffset %= bitsInTrack;
 			cyclesPerBit = CYCLES_16Mhz_PER_ROTATION / (float)bitsInTrack;
 #if defined(FAST_CODE)
@@ -110,6 +124,13 @@ private:
 			cyclesForBitErrorCounter = (unsigned int)(((cyclesForBit)-(int)(cyclesForBit)) * static_cast<float>(0xffffffff));
 #endif
 		}
+	}
+
+	inline unsigned GetDiskTrack() const
+	{
+		if (diskImage && diskImage->IsD71())
+			return headTrackPos + (head ? D71_HALF_TRACKS_PER_SIDE : 0);
+		return headTrackPos;
 	}
 
 	inline void MoveHead(unsigned char headDirection)
@@ -123,7 +144,10 @@ private:
 			}
 			else if (((lastHeadDirection + 1) & 3) == headDirection)
 			{
-				if (headTrackPos < HALF_TRACK_COUNT - 1) headTrackPos++;
+				unsigned maxTrackPos = diskImage && diskImage->IsD71()
+					? D71_HALF_TRACKS_PER_SIDE - 1
+					: HALF_TRACK_COUNT - 1;
+				if (headTrackPos < maxTrackPos) headTrackPos++;
 			}
 			lastHeadDirection = headDirection;
 			UpdateHeadSectorPosition();
@@ -148,7 +172,7 @@ private:
 		return (~headBitOffset) & 7;
 	}
 #endif
-	unsigned cachedheadTrackPos = -1;
+	unsigned cachedDiskTrack = -1;
 	int cachedbyteOffset = -1;
 	unsigned char cachedByte = 0;
 	inline bool GetNextBit()
@@ -157,11 +181,12 @@ private:
 		int bit = AdvanceSectorPosition(byteOffset);
 
 		//Why is it faster to check both conditions here than to update the cache when moving the head?
-		if (byteOffset != cachedbyteOffset || cachedheadTrackPos != headTrackPos)
+		unsigned diskTrack = GetDiskTrack();
+		if (byteOffset != cachedbyteOffset || cachedDiskTrack != diskTrack)
 		{
-			cachedByte = diskImage->GetNextByte(headTrackPos, byteOffset);
+			cachedByte = diskImage->GetNextByte(diskTrack, byteOffset);
 			cachedbyteOffset = byteOffset;
-			cachedheadTrackPos = headTrackPos;
+			cachedDiskTrack = diskTrack;
 			
 		}
 		return ((cachedByte >> bit) & 1) != 0;
@@ -172,7 +197,7 @@ private:
 	{
 		int byteOffset;
 		int bit = AdvanceSectorPosition(byteOffset);
-		diskImage->SetBit(headTrackPos, byteOffset, bit, value);
+		diskImage->SetBit(GetDiskTrack(), byteOffset, bit, value);
 	}
 
 	DiskImage* diskImage;

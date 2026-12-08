@@ -79,6 +79,7 @@ void WD177x::Reset()
 	motorSpinCount = 0;
 
 	currentTrack = 0;
+	currentSide = 0;
 	stepDirection = 1;
 
 	commandStage = 0;
@@ -1377,6 +1378,6 @@ unsigned char WD177x::GetDataRegister()
 void WD177x::Insert(DiskImage* diskImage)
 {
 	this->diskImage = diskImage;
-	writeProtectAsserted = diskImage->GetReadOnly();
+	writeProtectAsserted = diskImage && diskImage->GetReadOnly();
 }
 #endif

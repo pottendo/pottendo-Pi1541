@@ -49,6 +49,9 @@ void initDiskImage(void);
 
 static const unsigned char HALF_TRACK_COUNT = 84;
 static const unsigned char D81_TRACK_COUNT = 80;
+static const unsigned D71_TRACKS_PER_SIDE = 35;
+static const unsigned D71_HALF_TRACKS_PER_SIDE = D71_TRACKS_PER_SIDE * 2;
+static const unsigned D71_SECTOR_COUNT = 1366;
 
 static const unsigned short G64_MAX_TRACK_LENGTH = 7928;
 
@@ -94,11 +97,7 @@ public:
 
 	inline unsigned char GetNextByte(u32 track, u32 byte)
 	{
-#if defined(EXPERIMENTALZERO)
-		return tracks[(track << 13) + byte];
-#else
-		return tracks[track][byte];
-#endif
+		return GetTrackData(track)[byte];
 	}
 
 	inline bool GetNextBit(u32 track, u32 byte, u32 bit)
@@ -106,11 +105,7 @@ public:
 		//if (attachedImageSize == 0)
 		//	return 0;
 
-#if defined(EXPERIMENTALZERO)
-		return ((tracks[(track << 13) + byte] >> bit) & 1) != 0;
-#else
-		return ((tracks[track][byte] >> bit) & 1) != 0;
-#endif
+		return ((GetTrackData(track)[byte] >> bit) & 1) != 0;
 	}
 
 
@@ -119,33 +114,19 @@ public:
 		if (attachedImageSize == 0)
 			return;
 
-#if defined(EXPERIMENTALZERO)
-		u8 dataOld = tracks[(track << 13) + byte];
+		u8* trackData = GetTrackData(track);
+		u8 dataOld = trackData[byte];
 		u8 bitMask = 1 << bit;
 		if (value)
 		{
 			TestDirty(track, (dataOld & bitMask) == 0);
-			tracks[(track << 13) + byte] |= bitMask;
+			trackData[byte] |= bitMask;
 		}
 		else
 		{
 			TestDirty(track, (dataOld & bitMask) != 0);
-			tracks[(track << 13) + byte] &= ~bitMask;
+			trackData[byte] &= ~bitMask;
 		}
-#else
-		u8 dataOld = tracks[track][byte];
-		u8 bitMask = 1 << bit;
-		if (value)
-		{
-			TestDirty(track, (dataOld & bitMask) == 0);
-			tracks[track][byte] |= bitMask;
-		}
-		else
-		{
-			TestDirty(track, (dataOld & bitMask) != 0);
-			tracks[track][byte] &= ~bitMask;
-		}
-#endif
 	}
 
 	static const unsigned char SectorsPerTrack[42];
@@ -240,6 +221,36 @@ public:
 	static unsigned SectorsPerTrackD64(unsigned track);
 
 private:
+	inline unsigned char* GetTrackData(unsigned track)
+	{
+#if defined(PI1581SUPPORT) && !defined(__PICO2__) && !defined(ESP32)
+		if (diskType == D71)
+			return tracksD81[track >> 1][track & 1];
+#endif
+#if defined(__PICO2__) || defined(ESP32)
+		return tracks + track * MAX_TRACK_LENGTH;
+#elif defined(EXPERIMENTALZERO)
+		return &tracks[track << 13];
+#else
+		return tracks[track];
+#endif
+	}
+
+	inline const unsigned char* GetTrackData(unsigned track) const
+	{
+#if defined(PI1581SUPPORT) && !defined(__PICO2__) && !defined(ESP32)
+		if (diskType == D71)
+			return tracksD81[track >> 1][track & 1];
+#endif
+#if defined(__PICO2__) || defined(ESP32)
+		return tracks + track * MAX_TRACK_LENGTH;
+#elif defined(EXPERIMENTALZERO)
+		return &tracks[track << 13];
+#else
+		return tracks[track];
+#endif
+	}
+
 	void CloseD64();
 	void CloseG64();
 	void CloseNIB();
@@ -284,10 +295,12 @@ private:
 	
 	bool readOnly;
 	bool dirty;
+	bool d71HasErrorInfo;
 	unsigned attachedImageSize;
 	DiskType diskType;
 	const FILINFO* fileInfo;
 	unsigned hash;
+	unsigned char d71ErrorInfo[D71_SECTOR_COUNT];
 
 	unsigned short trackLengths[HALF_TRACK_COUNT * 2];
 	union
