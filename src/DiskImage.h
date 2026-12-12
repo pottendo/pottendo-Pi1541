@@ -78,6 +78,7 @@ public:
 	~DiskImage();
 
 	static unsigned CreateNewDiskInRAM(const char* filenameNew, const char* ID, unsigned char* destBuffer = 0);
+	static unsigned CreateNewD71DiskInRAM(const char* filenameNew, const char* ID, unsigned char* destBuffer = 0);
 	static unsigned CreateNewD81DiskInRAM(const char* filenameNew, const char* ID, unsigned char* destBuffer = 0);
 
 	bool OpenD64(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);

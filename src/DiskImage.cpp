@@ -2132,6 +2132,45 @@ unsigned DiskImage::CreateNewDiskInRAM(const char* filenameNew, const char* ID, 
 	return (unsigned)(dest - destBuffer);
 }
 
+unsigned DiskImage::CreateNewD71DiskInRAM(const char* filenameNew, const char* ID, unsigned char* destBuffer)
+{
+	if (!destBuffer)
+		destBuffer = DiskImage::readBuffer;
+
+	const unsigned imageSize = BLOCKSONDISK * 2 * SECTOR_LENGTH;
+	memset(destBuffer, 0, imageSize);
+	unsigned char* bam = destBuffer + DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR * SECTOR_LENGTH;
+	memcpy(bam, blankD64DIRBAM, SECTOR_LENGTH);
+	bam[3] = 0x80;
+	destBuffer[(DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR + 1) * SECTOR_LENGTH + 1] = 0xff;
+
+	if (!filenameNew)
+		filenameNew = "POTTENDO";
+	const char* name = strrchr(filenameNew, '/');
+	name = name ? name + 1 : filenameNew;
+	size_t nameLength = strlen(name);
+	if (nameLength >= 4 && strcasecmp(name + nameLength - 4, ".d71") == 0)
+		nameLength -= 4;
+	if (nameLength > 16)
+		nameLength = 16;
+	memset(bam + DISKNAME_OFFSET_IN_DIR_BLOCK, 0xa0, 18);
+	for (size_t i = 0; i < nameLength; ++i)
+		bam[DISKNAME_OFFSET_IN_DIR_BLOCK + i] = ascii2petscii(name[i]);
+	for (unsigned i = 0; i < 2; ++i)
+		bam[DISKID_OFFSET_IN_DIR_BLOCK + i] = ascii2petscii(ID[i]);
+
+	unsigned char* sideBam = destBuffer + (BLOCKSONDISK + DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR) * SECTOR_LENGTH;
+	for (unsigned track = 0; track < 35; ++track)
+	{
+		unsigned count = track == 17 ? 0 : SectorsPerTrackD64(track);
+		bam[0xdd + track] = count;
+		unsigned bitmap = (1u << count) - 1;
+		for (unsigned byte = 0; byte < 3; ++byte)
+			sideBam[track * 3 + byte] = (bitmap >> (byte * 8)) & 0xff;
+	}
+	return imageSize;
+}
+
 static const unsigned char emptyD81[] = {
 0x28,0x03,0x44,0x00,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,
 0xa0,0xa0,0xa0,0xa0,0xa0,0xa0,0x30,0x30,0xa0,0x33,0x44,0xa0,0xa0,0x00,0x00,0x00,

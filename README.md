@@ -19,8 +19,9 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
 
 Almost all Pi model specific bindings which have a counterparts in Circle have been removed. This allows to use the potential of Circle to extend Pi1541 with new functionalities. 
 A web-server has been added which features the WebUI:
-- Pi1571 emulator, Fixed Pi1581 emulator: Credits to @F1erlight who knows how to tame Claude to get it done; without his endless stamina the subtle timing issues would have never been ironed out - Big thanks, great contribution!
-- PiCMD Emulator: Credits to @xlar for the original CMD-HD emulator and again @F1erlight to improve the timing, fixes in the SRQ handling
+- Pi1571 emulator
+- Fixed Pi1581 emulator
+- PiCMD Emulator: Credits to @xlar54 for the original CMD-HD emulator and again @F1erlight to improve the timing, fixes in the SRQ handling
 - Printer emulator. Check details below.
 - Manage Upload and SDCard
   - support USB drives in WebUI, image files must be located under directory '/1541' on the USB drives/sticks.
@@ -29,7 +30,7 @@ A web-server has been added which features the WebUI:
   - delete of files & directories
   - download files
   - create directory
-  - create new diskimages, use extension to select between .d64, .g64 or .d81 formats
+  - create new diskimages, use extension to select between .d64, .g64, .d71 or .d81 formats
   - create LST files from current directory
   - LST support for D81 images, limitation: Mix D81 with others in one .LST file won't work, see also 'bugs' below.
   - Support to create/edit .txt, .nfo or .lst files
@@ -40,7 +41,7 @@ A web-server has been added which features the WebUI:
   - mount images, LST files
   - image content preview, including Commodore DOS and C128 CP/M D71, and D81 images; IMD previews support FAT12 DOS and assume Kaypro II/IV CP/M layouts when their geometry and directory match (other formats may share that geometry)
   - image preview
-- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators
+- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators, credits to @F1erlight
 - Support edit of _options.txt_, _config.txt_ and _.LST_ files
 - Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
 - View & Download log-messages
@@ -64,6 +65,8 @@ Credits to Steve (@pi1541) [Pi1541](https://cbm-pi1541.firebaseapp.com/) and [Pi
 
 Credits also to @znarF who kindly donated and tested on Option B HW and thanks to @SvOlli on F64, who kindly donated a Pi3A+.
 
+Credits to @F1erlight for the vast improvement of timing, optimizing, fixing SRQ and most noticably the 1571 emulator. He knows how to tame Claude to get it done; without his endless stamina the subtle timing issues would have never been ironed out - Big thanks, great contribution!
+
 Printer emulation wouldn't be as good as it is without the drivers from the [Vice](https://sourceforge.net/projects/vice-emu/) and the [1541ultimate](https://github.com/GideonZ/1541ultimate). Credits to all the contributors to these projects!
 
 Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
@@ -71,10 +74,11 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 4
-- Show preview in different colors
+- Support d71 image creation from webbrowser
+- Show preview in different colors dependent on image types
 - Image preview of D71 amd IMD (CP/M) diskimages, AI assisted code
-- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to F@1erligt.
-- New 1571 emulation, Credits to @F1erligt who really understands to get the max out of Claude
+- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to F@1erlight
+- New 1571 emulation, Credits to @F1erlight
 
 V2.5Beta 3
 - Fix deviceID reset, when deviceID was changed with long-press

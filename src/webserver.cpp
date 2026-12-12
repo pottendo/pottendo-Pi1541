@@ -1600,6 +1600,12 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				_m_IEC_Commands->SetNewDiskType(DiskImage::G64);
 				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
 			}
+			else if (endsWith(fullndir, ".d71") || endsWith(fullndir, ".D71"))
+			{
+				dt = "d71";
+				_m_IEC_Commands->SetNewDiskType(DiskImage::D71);
+				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
+			}
 			else if (endsWith(fullndir, ".d81") || endsWith(fullndir, ".D81"))
 			{
 				dt = "d81";
