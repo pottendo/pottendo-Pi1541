@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <list>
 #include "FileBrowser.h"
+#include "ImagePreview.h"
 #include "Petscii.h"
 #include "iec_commands.h"
 #include "logger.h"
@@ -117,6 +118,17 @@ static const u8 s_font[] =
 };
 
 static const char FromWebServer[] = "webserver";
+
+enum ContentStyle {
+	STYLE_C64,
+	STYLE_C128,
+	STYLE_CPM
+};
+static const char *s_ContentStyle[] = {
+	{ "background-color: #2844c4; color: #9fade9;"},
+	{ "background-color: #444444; color: #9ad284;"},
+	{ "background-color: #000000; color: #FFA800;"},
+};
 
 // needed to ensure that certain memory locations are allocated on the heap
 // Pi4 in combination with USB sticks needs that, as read() into BSS allocated buffers causes an assertion in the circle code
@@ -1051,12 +1063,31 @@ static int read_dir(string name, list<string> &dir)
 	if (f_open(&fp, name.c_str(), FA_READ) != FR_OK)
 		return -1;
 	strncpy(fileinfo.fname, name.c_str(), 255);
-	UINT bytesRead;
+	fileinfo.fname[255] = '\0';
+	UINT bytesRead = 0;
 	SetACTLed(true);
 	memset(img_buf, 0xff, READBUFFER_SIZE);
-	f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
+	FRESULT readResult = f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
 	SetACTLed(false);
-	f_close(&fp);
+	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
+	bool complete = f_size(&fp) == bytesRead;
+	FRESULT closeResult = f_close(&fp);
+	if (readResult != FR_OK || closeResult != FR_OK ||
+		(!complete && (diskType == DiskImage::D71 || diskType == DiskImage::IMD)))
+	{
+		DEBUG_LOG("%s: failed to read complete image '%s'", __FUNCTION__, name.c_str());
+		return -1;
+	}
+
+	if (diskType == DiskImage::D71 || diskType == DiskImage::IMD)
+	{
+		bool ok = diskType == DiskImage::D71
+			? PreviewD71(img_buf, bytesRead, dir)
+			: PreviewIMD(img_buf, bytesRead, dir);
+		if (!ok)
+			DEBUG_LOG("%s: invalid image '%s'", __FUNCTION__, name.c_str());
+		return ok ? 1 : -1;
+	}
 
 	DiskImage* diskImage = new DiskImage();
 	if (!diskImage)
@@ -1065,7 +1096,6 @@ static int read_dir(string name, list<string> &dir)
 		return -1;
 	}
 
-	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
 	switch (diskType)
 	{
 		case DiskImage::D64:
@@ -1981,6 +2011,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		getline(ss, fops, '&');
 		curr_path = urlDecode(curr_path);
 		type = urlDecode(type);
+		const char* cstyle = s_ContentStyle[STYLE_C64];
+
 		//DEBUG_LOG("type = %s / curr_path = %s", type.c_str(), curr_path.c_str());
 		if (type == "[CHMEDIUM]")
 		{
@@ -2142,10 +2174,11 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				}
 				else if (DiskImage::IsDiskImageExtention(mount_img))
 				{
-					if (read_dir(def_prefix + curr_path, dir) < 0)
+					bool previewFailed = read_dir(def_prefix + curr_path, dir) < 0;
+					if (previewFailed)
 					{
 						//DEBUG_LOG("%s: failed to image content of '%s'", __FUNCTION__, mount_img);
-						msg = "Failed to read image content of <i>'" + string(mount_img) + "'</i>.";
+						content = "Failed to read image content.";
 					}
 					int revers = 0;
 					for (auto it = dir.begin(); it != dir.end(); it++)
@@ -2163,13 +2196,19 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 						}
 						content += "<br />";
 					}
+					if (DiskImage::IsDiskImageD71Extention(mount_img))
+						cstyle = s_ContentStyle[STYLE_C128];
+					else if (DiskImage::IsDiskImageIMDExtention(mount_img))
+						cstyle = s_ContentStyle[STYLE_CPM];
+					else
+						cstyle = s_ContentStyle[STYLE_C64];
 					if (mount_it)
 					{
 						msg = "Mounted <i>" + def_prefix + curr_path + "</i><br />";
 						mount_new = 1;	/* indicate image mount */
 						MsDelay(200);
 					}
-					else
+					else if (!previewFailed)
 						msg = "Selected <i>" + def_prefix + curr_path + "</i><br />";						
 				}
 				else if (endsWith(fullname, ".zip"))
@@ -2201,7 +2240,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		String.Format(s_mount, drives.c_str(), msg.c_str(), 
 					(def_prefix + curr_path).c_str(), 
 					buttons.c_str(),
-					curr_dir.c_str(), files.c_str(), content.c_str(),
+					curr_dir.c_str(), files.c_str(), cstyle, content.c_str(),
 					Kernel.get_version(), mem.c_str(),
 					curr_path.c_str(), curr_path.c_str(), _t // rename script
 					);

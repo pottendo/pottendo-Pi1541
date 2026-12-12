@@ -42,7 +42,7 @@ LEGACY_OBJS = 	armc-start.o armc-cstartup.o armc-cstubs.o armc-cppstubs.o emmc.o
 			cache.o exception.o performance.o SpinLock.o rpi-interrupts.o Timer.o diskio.o \
 			interrupt.o rpi-aux.o  rpi-i2c.o rpi-mailbox-interface.o rpi-mailbox.o rpi-gpio.o
 
-CIRCLE_OBJS = 	circle-main.o circle-kernel.o webserver.o legacy-wrappers.o logger.o miniz.o \
+CIRCLE_OBJS = 	circle-main.o circle-kernel.o webserver.o ImagePreview.o legacy-wrappers.o logger.o miniz.o \
 				printer.o  ippclient.o #circle-hmi.o 
 CMD_OBJS = i8255a.o m65c02.o m6522.o picmdhd.o rtc72421.o scsi.o iec_bus.o
 PRNDRIVER_OBJS = charsets.o pchar.o petlp.o printer.o vice-drv.o vice-helper.o \

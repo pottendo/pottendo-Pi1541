@@ -84,6 +84,13 @@ ROM2 = dos1541ii
 ROM1581 = dos1581
 //ROM1581 = JiffyDOS_1581.bin
 
+// Reference you 1571 ROM here
+ROM1571 = dos1571
+//ROM1571 = JiffyDOS_1571.bin
+// .d71 images run on it, D64On1571 = 1 runs .d64/.g64 on it as well
+//D64On1571 = 1
+
+
 // Printer
 // chose value > 0 to activate printer at startup, chose 4, 5 for printers, 6 will overrule driver below to mps1520 driver
 // if 0, printer completely disabled, cannot be enabled (default)

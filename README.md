@@ -19,7 +19,8 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
 
 Almost all Pi model specific bindings which have a counterparts in Circle have been removed. This allows to use the potential of Circle to extend Pi1541 with new functionalities. 
 A web-server has been added which features the WebUI:
-- PiCMD Emulator
+- Pi1571 emulator, Fixed Pi1581 emulator: Credits to @F1erlight who knows how to tame Claude to get it done; without his endless stamina the subtle timing issues would have never been ironed out - Big thanks, great contribution!
+- PiCMD Emulator: Credits to @xlar for the original CMD-HD emulator and again @F1erlight to improve the timing, fixes in the SRQ handling
 - Printer emulator. Check details below.
 - Manage Upload and SDCard
   - support USB drives in WebUI, image files must be located under directory '/1541' on the USB drives/sticks.
@@ -37,9 +38,9 @@ A web-server has been added which features the WebUI:
   - script to mount from an index via commandline, index can be generated
 - Mount Images
   - mount images, LST files
-  - image content preview, including D81 images
+  - image content preview, including Commodore DOS and C128 CP/M D71, and D81 images; IMD previews support FAT12 DOS and assume Kaypro II/IV CP/M layouts when their geometry and directory match (other formats may share that geometry)
   - image preview
-- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1581 emulators
+- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators
 - Support edit of _options.txt_, _config.txt_ and _.LST_ files
 - Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
 - View & Download log-messages
@@ -68,6 +69,12 @@ Printer emulation wouldn't be as good as it is without the drivers from the [Vic
 Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
 
 ## News V2.5 vs. V2.4
+
+V2.5Beta 4
+- Show preview in different colors
+- Image preview of D71 amd IMD (CP/M) diskimages, AI assisted code
+- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to F@1erligt.
+- New 1571 emulation, Credits to @F1erligt who really understands to get the max out of Claude
 
 V2.5Beta 3
 - Fix deviceID reset, when deviceID was changed with long-press
@@ -262,6 +269,8 @@ _Note_: not all error cases of e.g. wrongly supplied paths could be handled, so 
 The following options control new functions available:
 | Option      | Value  | Purpose                                  |Default|Comment |
 | ----------- | ------ | ---------------------------------------- |--------|--------|
+| ROM1571 | string | defines filename for 1571 ROM | "dos1571" ||
+| D64On1571 | 0 or 1 | if 1, D64 mounts also launch the 1571 emulator | 0 ||
 | SoundOnGPIO | 0 or 1 or -1 | 0: DMA Sound, 1: GPIO Sound, -1: Sound off |0||
 | printer     | 0 or 4,5,6 | enable printer at start by selecting a devide ID, use -4, -5, -6 to intialize but don't start |0| can be activated/deactivated via the WebUI, 6 selects mps1520 driver |
 | PrinterPath | string | controls spool directory | prn-out | prefixed with `SD:/1541/`|
@@ -290,6 +299,11 @@ Here a few more beyond the original CMD-HD:
 
 Here a snippet one can add to his `options.txt`:
 ```
+// Reference you 1571 ROM here
+ROM1571 = dos1571
+//ROM1571 = JiffyDOS_1571.bin
+// .d71 images run on it, D64On1571 = 1 runs .d64/.g64 on it as well
+//D64On1571 = 1
 
 // Printer
 // chose value > 0 to activate printer at startup, chose 4, 5 for printers, 6 will overrule driver below to mps1520 plotter driver
@@ -333,6 +347,8 @@ CMDHDButtonSwap9 = 2
 CMDHDButtonWP = 3
 CMDHDButtonReset = 4
 CMDHDButtonExit = 5
+// switch to CMD-alike UI for 1541/1581 emulators, enables SWAP function
+CMDUI = 0
 
 // this turns on/off HDMI output
 DisableHDMI = 1 // equal to headLess = 1  // no HDMI output
