@@ -70,7 +70,8 @@ public:
 		T64,
 		PRG,
 		RAW,
-		DHD
+		DHD,
+		IMD		// ImageDisk: MFM disks (CP/M formats) for the 1571's WD1770
 	};
 
 	DiskImage();
@@ -84,6 +85,9 @@ public:
 	bool OpenNIB(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
 	bool OpenNBZ(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
 	bool OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
+#if defined(PI1571SUPPORT)
+	bool OpenIMD(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
+#endif
 	bool OpenD81(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
 	bool OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
 	bool OpenPRG(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size);
@@ -97,7 +101,7 @@ public:
 #if defined(EXPERIMENTALZERO)
 		return tracks[(track << 13) + byte];
 #else
-		return tracks[track][byte];
+		return TrackPtr(track)[byte];
 #endif
 	}
 
@@ -109,7 +113,7 @@ public:
 #if defined(EXPERIMENTALZERO)
 		return ((tracks[(track << 13) + byte] >> bit) & 1) != 0;
 #else
-		return ((tracks[track][byte] >> bit) & 1) != 0;
+		return ((TrackPtr(track)[byte] >> bit) & 1) != 0;
 #endif
 	}
 
@@ -133,20 +137,31 @@ public:
 			tracks[(track << 13) + byte] &= ~bitMask;
 		}
 #else
-		u8 dataOld = tracks[track][byte];
+		u8 dataOld = TrackPtr(track)[byte];
 		u8 bitMask = 1 << bit;
 		if (value)
 		{
 			TestDirty(track, (dataOld & bitMask) == 0);
-			tracks[track][byte] |= bitMask;
+			TrackPtr(track)[byte] |= bitMask;
 		}
 		else
 		{
 			TestDirty(track, (dataOld & bitMask) != 0);
-			tracks[track][byte] &= ~bitMask;
+			TrackPtr(track)[byte] &= ~bitMask;
 		}
 #endif
 	}
+
+#if !defined(EXPERIMENTALZERO) && !defined(__PICO2__) && !defined(ESP32)
+	// Half track storage. A D71's second side starts at half track
+	// HALF_TRACK_COUNT (84): with PI1581SUPPORT the union with tracksD81
+	// provides 2 * HALF_TRACK_COUNT tracks of storage.
+	inline unsigned char* TrackPtr(u32 track) { return &tracks[0][0] + track * MAX_TRACK_LENGTH; }
+	inline const unsigned char* TrackPtr(u32 track) const { return &tracks[0][0] + track * MAX_TRACK_LENGTH; }
+#endif
+#if defined(PI1571SUPPORT)
+	static const unsigned D71_SIDE1_HALFTRACK = HALF_TRACK_COUNT;
+#endif
 
 	static const unsigned char SectorsPerTrack[42];
 
@@ -159,6 +174,7 @@ public:
 
 	inline bool IsD81() const { return diskType == D81; }
 	inline bool IsD71() const { return diskType == D71; }
+	inline bool IsMFM() const { return diskType == IMD; }
 #if defined(PI1581SUPPORT)	
 	inline unsigned char GetD81Byte(unsigned track, unsigned headIndex, unsigned headPos) const { return tracksD81[track][headIndex][headPos]; }
 	inline void SetD81Byte(unsigned track, unsigned headIndex, unsigned headPos, unsigned char data)
@@ -190,6 +206,7 @@ public:
 	static bool IsDiskImageExtention(const char* diskImageName);
 	static bool IsDiskImageD81Extention(const char* diskImageName);
 	static bool IsDiskImageD71Extention(const char* diskImageName);
+	static bool IsDiskImageIMDExtention(const char* diskImageName);
 	static bool IsLSTExtention(const char* diskImageName);
 	static bool IsTextFileExtention(const char* diskImageName);
 	static bool IsEditableExtention(const char* name);
@@ -249,6 +266,18 @@ private:
 	void CloseD81();
 #endif	
 	void CloseT64();
+#if defined(PI1571SUPPORT)
+	void CloseIMD();
+	bool WriteIMD();
+	bool BuildMFMTrack(unsigned cyl, unsigned head, unsigned nsec, unsigned sizeCode,
+		const unsigned char* ids, const unsigned char* cylMap, const unsigned char* headMap,
+		const unsigned char* types, const unsigned char* const* data);
+	// IMD: the comment (with its 0x1a end) and the mode of each track
+	// record, to write the file back. imdMode 0xff: no such track.
+	char imdComment[512];
+	unsigned imdCommentLength;
+	unsigned char imdMode[HALF_TRACK_COUNT][2];
+#endif
 
 	bool WriteNIB();
 	bool WriteNBZ();

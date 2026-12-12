@@ -33,6 +33,7 @@
 #include "iec_bus.h"
 #include "Pi1541.h"
 #include "Pi1581.h"
+#include "Pi1571.h"
 #include "InputMappings.h"
 
 // globals
@@ -41,6 +42,7 @@ extern ScreenLCD *screenLCD;
 extern IEC_Bus *iec_bus;	/* need dynamic allocation, as printer as its own instance */
 extern Options options;
 extern SpinLock core0RefreshingScreen;
+void ScreenLockTaken(u32 line);
 extern Pi1541 pi1541;
 #if defined(PI1581SUPPORT)
 extern Pi1581 pi1581;
@@ -106,11 +108,11 @@ void UpdateDriveFrontLED()
 		return;
 	lcdDriveFrontLED = led;
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire();
+	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 100000);
 #endif
 	DrawDriveFrontLED(led, true);
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Release();
+	ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 }
 
@@ -120,6 +122,10 @@ bool DriveImageWriteProtected()
 	const DiskImage* image = 0;
 	if (emulating == EMULATING_1541)
 		image = pi1541.drive.GetDiskImage();
+#if defined(PI1571SUPPORT)
+	else if (emulating == EMULATING_1571)
+		image = pi1571.drive.GetDiskImage();
+#endif
 #if defined(PI1581SUPPORT)
 	else if (emulating == EMULATING_1581)
 		image = pi1581.GetDiskImage();
@@ -656,12 +662,20 @@ static void ToggleWriteProtect(bool is1581)
 	}
 	else
 	{
-		DiskImage* image = (DiskImage*)pi1541.drive.GetDiskImage();
+#if defined(PI1571SUPPORT)
+		const bool on1571 = emulating == EMULATING_1571;
+		Drive& drv = on1571 ? pi1571.drive : pi1541.drive;
+		m6522& via2 = on1571 ? pi1571.VIA[1] : pi1541.VIA[1];
+#else
+		Drive& drv = pi1541.drive;
+		m6522& via2 = pi1541.VIA[1];
+#endif
+		DiskImage* image = (DiskImage*)drv.GetDiskImage();
 		if (!image)
 			return;
 		image->SetReadOnly(!image->GetReadOnly());
 		// D2 VIA PB4 is the write protect sensor, low = protected.
-		pi1541.VIA[1].GetPortB()->SetInput(0x10, !image->GetReadOnly());
+		via2.GetPortB()->SetInput(0x10, !image->GetReadOnly());
 		DEBUG_LOG("WP %d\r\n", (int)image->GetReadOnly());
 	}
 }
@@ -719,12 +733,12 @@ bool PanelButtons(bool is1581)
 	}
 	if (EmulationButtonReleased(options.GetCMDHDButtonSwap8(), prev8))
 	{
-		SWAPLOG("[SWAP 8 button, device %u]\r\n", (unsigned)deviceID);
+		SWAPLOG("[SWAP 8 button, device %u]\r\n", (unsigned)globalDeviceID);
 		reset |= SwapButton(8);
 	}
 	if (EmulationButtonReleased(options.GetCMDHDButtonSwap9(), prev9))
 	{
-		SWAPLOG("[SWAP 9 button, device %u]\r\n", (unsigned)deviceID);
+		SWAPLOG("[SWAP 9 button, device %u]\r\n", (unsigned)globalDeviceID);
 		reset |= SwapButton(9);
 	}
 	if (EmulationButtonReleased(options.GetCMDHDButtonWP(), prevWP))

@@ -47,8 +47,19 @@ static u32 f81Counts[11];
 static bool f81LastAtn, f81LastClk, f81LastData, f81LastDir;
 static bool f81DrivingSRQ;
 
+#if defined(PI1571SUPPORT)
+extern bool g1571Diag;
+void Diag1571Log(unsigned char type, unsigned char value);
+#endif
 void F81Log(unsigned char type, unsigned char value)
 {
+#if defined(PI1571SUPPORT)
+	if (g1571Diag)
+	{
+		Diag1571Log(type, value);
+		return;
+	}
+#endif
 	F81Entry& e = f81Log[f81Pos & (F81_N - 1)];
 	e.t = f81Cycles;
 	e.pc = pi1581.m6502.GetPC();

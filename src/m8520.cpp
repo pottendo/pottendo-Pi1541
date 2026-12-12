@@ -142,7 +142,11 @@ void m8520::Reset()
 	serialPortRegister = 0;
 	serialShiftRegister = 0;
 	serialOutputPending = false;
-	serialBitsShiftedSoFar = 8;
+	// Reset leaves the port in input mode, ready for the first byte. With 8
+	// here the input shifter ignored every CNT edge until the port had been
+	// switched to output and back (the 1581 ROM does that at start up, the
+	// 1571 ROM does not: it never saw the C128's fast serial byte).
+	serialBitsShiftedSoFar = 0;
 
 	TODActive = false;
 	TODAlarm = 0;

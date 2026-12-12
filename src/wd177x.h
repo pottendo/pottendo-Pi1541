@@ -149,7 +149,8 @@ class WD177x
 		WAIT_FOR_CRC1,
 		WAIT_FOR_CRC2,
 		READING_SECTOR,
-		WRITING_SECTOR
+		WRITING_SECTOR,
+		WAIT_FOR_LENGTH_CODE	// read/write sector: the ID's length code
 	};
 
 public:
@@ -164,6 +165,9 @@ public:
 
 	void Execute();
 
+	void Execute8();	// one microsecond (8 ticks), fast when idle
+	bool IsStreaming() const;
+
 	unsigned char Read(unsigned int address);
 	unsigned char Peek(unsigned int address);
 	void Write(unsigned int address, unsigned char value);
@@ -172,7 +176,11 @@ public:
 	//bool GetSTEPPin() const { return STEPPulse; }
 	inline bool GetTR00Pin() const { return !(currentTrack == 0); }	// active low
 	// IP is the index pulse
-	inline bool GetIPPin() const { return !(rotationCycle < CYCLES_8Mhz_PER_INDEX_HOLE); }	// active low
+	inline bool GetIPPin() const { return !(rotationCycle < indexHoleCycles); }	// active low
+	// Length of the index pulse. A real drive gives a few ms; the 1571 ROM
+	// polls the status every ~8.5 us and missed an 8 us pulse for whole
+	// revolutions (inquire/query failed: 03).
+	unsigned int indexHoleCycles = CYCLES_8Mhz_PER_INDEX_HOLE;
 	//bool GetDRQPin() const { return ; } // This active high output indicates that the Data Register is full(on a Read) or empty(on a Write operation).
 	bool GetWPRTPin() const; // active low
 	void SetWPRTPin(bool value); // active low
@@ -180,6 +188,10 @@ public:
 	void SetWriteProtect(bool value) { writeProtectAsserted = value; }
 
 	inline unsigned int GetCurrentTrack() const { return currentTrack; }
+	// 1571: the head is moved by the drive's own stepper (VIA2), not by the
+	// WD1770; this keeps the WD1770 on the cylinder the head is over.
+	inline void SetHeadTrack(int track) { currentTrack = track; }
+	inline const DiskImage* GetDiskImage() const { return diskImage; }
 
 //	void SetSide(int side) { currentSide = (side ^ 1); }
 	void SetSide(int side) { currentSide = side; }
@@ -262,6 +274,15 @@ private:
 
 	unsigned short crc;
 	unsigned char dataAddressMark;
+	unsigned int sectorLength;	// from the ID field's length code (128 << n)
+	bool wtCrcPending, wtLastF5, wtStarted;	// Write Track (formatting)
+	unsigned char shiftByte;		// Write Sector: the byte being written
+public:
+	// 1571: write sectors byte for byte as the WD1770 does (the first data
+	// byte is the one loaded on the first DRQ). Left off for the 1581,
+	// whose emulation was tuned with the old behaviour.
+	bool exactWrite = false;
+	bool statusTypeI = true;	// the status register shows type I bits (index pulse)
 };
 #endif /* PI1581SUPPORT*/
 #endif

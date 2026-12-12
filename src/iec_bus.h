@@ -642,6 +642,9 @@ public:
 	void ReadBrowseMode(void);
 	void ReadGPIOUserInput(bool minimalCheck = false);
 	void ReadEmulationMode1541(void);
+#if defined(PI1571SUPPORT)
+	void ReadEmulationMode1571(void);
+#endif
 	void ReadEmulationMode1581(void);
 
 	void WaitUntilReset(void)
@@ -1077,6 +1080,8 @@ public:
 
 	void Reset(void);
 
+	static unsigned DiagGplev0() { return gplev0; }
+	static u32 buttonStep;
 	bool GetInputButtonPressed(int buttonIndex) { return InputButton[buttonIndex] && !InputButtonPrev[buttonIndex]; }
 	bool GetInputButtonReleased(int buttonIndex) { return InputButton[buttonIndex] == false; }
 	bool GetInputButton(int buttonIndex) { return InputButton[buttonIndex]; }

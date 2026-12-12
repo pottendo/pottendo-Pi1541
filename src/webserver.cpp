@@ -502,6 +502,8 @@ static bool write_image(string fn, char *extension, const u8 *pPartData, unsigne
 	if ((strcmp(extension, "d64") == 0) ||
 		(strcmp(extension, "g64") == 0) ||
 		(strcmp(extension, "d71") == 0) ||
+		(strcmp(extension, "imd") == 0) ||
+		(strcmp(extension, "IMD") == 0) ||
 		(strcmp(extension, "d81") == 0) ||
 		(strcmp(extension, "nib") == 0) ||
 		(strcmp(extension, "nbz") == 0) ||
@@ -2296,6 +2298,18 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		}
 		generate_prpreview(pg, options.GetPrPath(), pv);
 		String.Format(s_print, msg.c_str(), pbn.c_str(), pg.c_str(), Kernel.get_version(), mem.c_str());
+		pContent = (const u8 *)(const char *)String;
+		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+	else if (strcmp(pPath, "/diag1571.html") == 0)
+	{
+		// 1571 test builds: ask the running emulation to write
+		// SD:/pi1571-diag-now.txt (the drive keeps running).
+		extern volatile bool g1571DumpRequest;
+		g1571DumpRequest = true;
+		string msg = "1571 diagnostics requested: SD:/pi1571-diag-now.txt";
+		String.Format(s_status, msg.c_str(), Kernel.get_version(), mem.c_str());
 		pContent = (const u8 *)(const char *)String;
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";

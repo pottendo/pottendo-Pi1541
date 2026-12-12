@@ -129,6 +129,8 @@ public:
 
 	void Reset();
 	void ConnectIRQ(Interrupt* irq) { this->irq = irq; }
+	// true while this CIA pulls its IRQ output low
+	inline bool IRQOutput() const { return (ICRData & IR_SET) != 0; }
 
 	inline IOPort* GetPortA() { return &portA; }
 	inline IOPort* GetPortB() { return &portB; }

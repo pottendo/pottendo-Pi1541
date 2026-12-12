@@ -11,6 +11,8 @@
 #if !defined(__PICO2__) && !defined(ESP32)
 #if !defined(EXPERIMENTALZERO)
 #define PI1581SUPPORT 1
+// 1571 emulation (D71/D64 on an emulated 1571, fast serial, 1/2 MHz, WD1770)
+#define PI1571SUPPORT 1
 #if defined(__CIRCLE__)
 #define CMDHD_SUPPORT 1
 #endif

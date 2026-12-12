@@ -28,6 +28,7 @@
 #include "Pi1541.h"
 #if defined(PI1581SUPPORT)
 #include "Pi1581.h"
+#include "Pi1571.h"
 #endif
 
 extern IEC_Bus *iec_bus;
@@ -212,6 +213,8 @@ Options::Options(void)
 	ROMNameSlot7[0] = 0;
 	ROMNameSlot8[0] = 0;
 	ROMName1581[0] = 0;
+	ROMName1571[0] = 0;
+	D64On1571 = 0;
 	newDiskType[0] = 0;
 	i2cLcdModelName = "LCD_UNKNOWN";
 #if defined(CMDHD_SUPPORT)	
@@ -397,6 +400,14 @@ void Options::Process(char* buffer)
 		{
 			strncpy(ROMName1581, pValue, 255);
 		}
+		else if ((strcasecmp(pOption, "ROM1571") == 0))
+		{
+			strncpy(ROMName1571, pValue, 255);
+		}
+		else if ((strcasecmp(pOption, "D64On1571") == 0))
+		{
+			D64On1571 = (unsigned)atoi(pValue);
+		}
 		else if ((strcasecmp(pOption, "ROM") == 0) || (strcasecmp(pOption, "ROM1") == 0))
 		{
 			strncpy(ROMName, pValue, 255);
@@ -471,6 +482,9 @@ void Options::SetDeviceID(unsigned int id)
 	GlobalSetDeviceID(id);
 extern Pi1541 pi1541;
 	pi1541.FullReset();
+#if defined(PI1571SUPPORT)
+	pi1571.FullReset();
+#endif
 #if defined(PI1581SUPPORT)
 extern Pi1581 pi1581;
 	pi1581.FullReset();
@@ -517,6 +531,14 @@ const char* Options::GetRomName(int index) const
 		return ROMNameSlot8;
 	}
 	return ROMName;
+}
+
+const char* Options::GetRomName1571() const
+{
+	if (ROMName1571[0] == 0)
+		return "dos1571";
+	else
+		return ROMName1571;
 }
 
 const char* Options::GetRomName1581() const

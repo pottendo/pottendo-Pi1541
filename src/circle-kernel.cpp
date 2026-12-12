@@ -791,7 +791,7 @@ void CKernel::lcd_showheadless(void)
 	extern void lcd_show_drive(bool &refreshLCDStatusDisplay);
 	bool d = false;
 	if ((emulating == EMULATING_CMDHD) ||
-		(options.GetCMDUI() && ((emulating == EMULATING_1541) || (emulating == EMULATING_1581))))
+		(options.GetCMDUI() && ((emulating == EMULATING_1541) || (emulating == EMULATING_1571) || (emulating == EMULATING_1581))))
 	{
 		UpdateLCDLamps();
 		lcd_show_drive(d);

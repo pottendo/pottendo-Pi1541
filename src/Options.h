@@ -68,6 +68,9 @@ public:
 #endif	
 	const char* GetRomName(int index) const;
 	const char* GetRomName1581() const;
+	const char* GetRomName1571() const;
+	// 1 = also run .d64/.g64 images on the emulated 1571 (D71 always does)
+	inline unsigned int GetD64On1571(void) const { return D64On1571; }
 	inline const char* GetStarFileName() const { return starFileName; }
 	inline unsigned int GetExtraRAM() const { return extraRAM; }
 	inline unsigned int GetRAMBOard() const { return RAMBOard; }
@@ -278,6 +281,8 @@ private:
 	char ROMNameSlot7[256];
 	char ROMNameSlot8[256];
 	char ROMName1581[256];
+	char ROMName1571[256];
+	unsigned int D64On1571;
 
 	char newDiskType[32];
 

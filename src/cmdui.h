@@ -13,7 +13,7 @@ bool DriveSwapRaw(u8 target);
 void GlobalSetDeviceID(u8 id);
 void UpdateDriveFrontLED(void);
 
-/* #define LOGSWAP 1*/
+#define LOGSWAP 1
 #ifdef LOGSWAP
 #define SWAPLOG(...) \
 	do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); } while (0)
