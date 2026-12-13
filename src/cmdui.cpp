@@ -386,7 +386,7 @@ enum SwapResult { SWAP_OK, SWAP_NO_DEVICE, SWAP_FAILED, SWAP_BUSY };
 char swapLog[8192];
 int swapLogLen;
 
-#ifdef LOGSWAP
+#ifdef DIAGSWAP_LOG
 void SwapLogWrite()
 {
 	if (swapLogLen == 0)

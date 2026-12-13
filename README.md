@@ -74,6 +74,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 4
+- Control debug/tracing for 1571/81/Swap in defs.h
 - Support d71 image creation from webbrowser
 - Show preview in different colors dependent on image types
 - Image preview of D71 amd IMD (CP/M) diskimages, AI assisted code

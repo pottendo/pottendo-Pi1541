@@ -31,6 +31,8 @@ extern IEC_Bus* iec_bus;
 
 #include <stdio.h>
 
+static bool f81DrivingSRQ; /* Indicates if the 1581 is currently driving the SRQ line. Check if log only use */
+#ifdef DIAG1581_LOG
 // Fast serial diagnostics (not for merging). A ring of the last events,
 // formatted by F81Format and written to the SD card when 1581 emulation is
 // left, to see where a C128 fast serial transfer stops.
@@ -45,21 +47,9 @@ static u32 f81Pos;
 static u32 f81Cycles;
 static u32 f81Counts[11];
 static bool f81LastAtn, f81LastClk, f81LastData, f81LastDir;
-static bool f81DrivingSRQ;
 
-#if defined(PI1571SUPPORT)
-extern bool g1571Diag;
-void Diag1571Log(unsigned char type, unsigned char value);
-#endif
 void F81Log(unsigned char type, unsigned char value)
 {
-#if defined(PI1571SUPPORT)
-	if (g1571Diag)
-	{
-		Diag1571Log(type, value);
-		return;
-	}
-#endif
 	F81Entry& e = f81Log[f81Pos & (F81_N - 1)];
 	e.t = f81Cycles;
 	e.pc = pi1581.m6502.GetPC();
@@ -116,7 +106,7 @@ int F81Format(char* text, int size)
 	}
 	return n;
 }
-
+#endif // DIAG1581_LOG
 // PA0 SIDE0
 // PA1 !RDY
 // PA2 !MOTOR
@@ -340,15 +330,15 @@ void Pi1581::Update()
 	//	- R25 pulls DATA high
 	//	- R28 pulls Fast Clock (SRQ) out high
 
+	bool atn = iec_bus->GetPI_Atn();
+	bool clk = iec_bus->GetPI_Clock();
+	bool dir = fastSerialDirection == FAST_SERIAL_DIR_OUT;
+#ifdef DIAG1581_LOG
 	f81Cycles++;
-	{
-		bool atn = iec_bus->GetPI_Atn();
-		bool clk = iec_bus->GetPI_Clock();
-		bool dir = fastSerialDirection == FAST_SERIAL_DIR_OUT;
-		if (atn != f81LastAtn) { F81Log(6, atn); f81LastAtn = atn; }
-		if (clk != f81LastClk) { F81Log(9, clk); f81LastClk = clk; }
-		if (dir != f81LastDir) { F81Log(5, dir); f81LastDir = dir; }
-	}
+	if (atn != f81LastAtn) { F81Log(6, atn); f81LastAtn = atn; }
+	if (clk != f81LastClk) { F81Log(9, clk); f81LastClk = clk; }
+	if (dir != f81LastDir) { F81Log(5, dir); f81LastDir = dir; }
+#endif // DIAG1581_LOG
 
 	if (fastSerialDirection == FAST_SERIAL_DIR_OUT)
 	{
@@ -362,6 +352,9 @@ void Pi1581::Update()
 		// RefreshOuts1581 held SRQ low regardless; now that it does not,
 		// the inverted clock made a C128 read nothing (empty directory).
 		iec_bus->SetFastSerialSRQ(!CIA.GetPinCNT());
+#ifdef DIAG1581_LOG
+		F81Log(7, !CIA.GetPinCNT());
+#endif // DIAG1581_LOG
 		f81DrivingSRQ = !CIA.GetPinCNT();
 		//trace lines and see it this needs to set other lines
 	}
@@ -382,10 +375,12 @@ void Pi1581::Update()
 			f81DrivingSRQ = false;
 		else
 			CIA.SetPinCNT(!iec_bus->GetPI_SRQ());
+#ifdef DIAG1581_LOG
 		{
 			bool data = iec_bus->GetPI_Data();
 			if (data != f81LastData) { F81Log(10, data); f81LastData = data; }
 		}
+#endif // DIAG1581_LOG
 	}
 
 	for (int i = 0; i < 4; ++i)
@@ -407,6 +402,7 @@ void Pi1581::Reset()
 	CIABPortB->SetInput(VIAPORTPINS_DATAOUT, true);
 	CIABPortB->SetInput(VIAPORTPINS_CLOCKOUT, true);
 	CIABPortB->SetInput(VIAPORTPINS_ATNAOUT, true);
+	f81DrivingSRQ = false;/* check if log only use */
 }
 
 void Pi1581::SetDeviceID(u8 id)

@@ -23,7 +23,7 @@
 #include "debug.h"
 #include <stdio.h>
 
-#if defined(CMDHD_SUPPORT)
+#if defined(DIAGSWAP_LOG)
 // Steps of saving a changed image in swap-diag.txt, to find where a save hangs.
 extern char swapLog[8192];
 extern int swapLogLen;

@@ -1,5 +1,6 @@
 #ifndef __CMDUI_H__
 #define __CMDUI_H__
+#include "defs.h"
 
 bool DriveImageWriteProtected(void);
 void DrawDriveFrontLED(bool on, bool refresh);
@@ -13,8 +14,7 @@ bool DriveSwapRaw(u8 target);
 void GlobalSetDeviceID(u8 id);
 void UpdateDriveFrontLED(void);
 
-#define LOGSWAP 1
-#ifdef LOGSWAP
+#ifdef DIAGSWAP_LOG
 #define SWAPLOG(...) \
 	do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); } while (0)
 void SwapLogWrite(void);

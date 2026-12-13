@@ -20,8 +20,10 @@
 #include "m8520.h"
 #include <stdio.h>
 
+#ifdef DIAG1581_LOG
 // Fast serial diagnostics, defined in Pi1581.cpp.
 void F81Log(unsigned char type, unsigned char value);
+#endif // DIAG1581_LOG
 
 // The 8520 contains a programmable baud rate generator which is used for fast serial transfers. 
 // Timer A is used for the baud rate generator. In the output mode data is shifted out on SP at 1/2 the underflow rate of Timer A.
@@ -396,7 +398,9 @@ void m8520::SetPinCNT(bool value)
 				{
 					//DEBUG_LOG("ib=%02x %d\r\n", serialShiftRegister, pc);
 					serialPortRegister = serialShiftRegister;
+#ifdef DIAG1581_LOG
 					F81Log(3, serialShiftRegister);
+#endif // DIAG1581_LOG
 					// The input shifter runs continuously: every 8 CNT pulses
 					// is the next byte. Stopping at 8 lost every byte after
 					// the first one until the port was switched over again.
@@ -487,8 +491,10 @@ unsigned char m8520::Read(unsigned int address)
 		break;
 		case SDR:
 			value = serialPortRegister;
+#ifdef DIAG1581_LOG
 			F81Log(2, value);
 			//DEBUG_LOG("rsr%02x\r\n", value);
+#endif // DIAG1581_LOG
 			//serialBitsShiftedSoFar = 0;
 		break;
 		case ICR:
@@ -665,7 +671,9 @@ void m8520::Write(unsigned int address, unsigned char value)
 		case SDR:
 			//DEBUG_LOG("wsr%02x %04x\r\n", value, pc);
 			serialPortRegister = value;
+#ifdef DIAG1581_LOG
 			F81Log((CRARegister & CRA_SPMODE) ? ((serialBitsShiftedSoFar >= 8) ? 1 : 7) : 8, value);
+#endif
 			if ((CRARegister & CRA_SPMODE))
 			{
 				// The byte was never copied into the shift register, so every
@@ -783,9 +791,11 @@ void m8520::Write(unsigned int address, unsigned char value)
 				{
 					// Serial port output - CNT sources shift clock
 					serialPortMode = SP_MODE_OUTPUT;
+#ifdef DIAG1581_LOG
 					F81Log(4, 1);
 					//DEBUG_LOG("o %04x\r\n", pc);
 					//DEBUG_LOG("o\r\n");
+#endif // DIAG1581_LOG
 
 					serialBitsShiftedSoFar = 8;
 					serialShiftRegister = 0;
@@ -796,10 +806,11 @@ void m8520::Write(unsigned int address, unsigned char value)
 				{
 					// Serial port input - (external shift clock required)
 					serialPortMode = SP_MODE_INPUT;
+#ifdef DIAG1581_LOG
 					F81Log(4, 0);
-
 					//DEBUG_LOG("i %04x\r\n", pc);
 					//DEBUG_LOG("i\r\n");
+#endif // DIAG1581_LOG
 
 					serialBitsShiftedSoFar = 0;
 					serialShiftRegister = 0;

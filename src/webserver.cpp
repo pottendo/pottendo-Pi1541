@@ -2347,6 +2347,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
 	}
+#ifdef DIAG1571_LOG
 	else if (strcmp(pPath, "/diag1571.html") == 0)
 	{
 		// 1571 test builds: ask the running emulation to write
@@ -2359,6 +2360,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
 	}
+#endif	
 	else if (strcmp(pPath, "/reset.html") == 0)
 	{
 		string msg;

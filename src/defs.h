@@ -13,6 +13,11 @@
 #define PI1581SUPPORT 1
 // 1571 emulation (D71/D64 on an emulated 1571, fast serial, 1/2 MHz, WD1770)
 #define PI1571SUPPORT 1
+// enable/disable tracing for timing analysis: 1581/1571/Swap
+//#define DIAG1571_LOG
+//#define DIAG1581_LOG
+//#define DIAGSWAP_LOG
+
 #if defined(__CIRCLE__)
 #define CMDHD_SUPPORT 1
 #endif

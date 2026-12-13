@@ -241,7 +241,7 @@ EOF
 fi
 
 echo "building pottendo-Pi1541 for ${archs}"
-addopts="--opt-tls --kernel-max-size 8"
+addopts="--opt-tls --kernel-max-size 12"
 for a in ${archs} ; do
     cd ${CIRCLE}
     case "$a" in

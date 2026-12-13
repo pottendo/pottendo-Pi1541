@@ -1397,8 +1397,10 @@ static inline bool PanelLayout()
 #endif
 
 #if defined(PI1571SUPPORT)
+#ifdef DIAG1571_LOG
 #define G1571_DIAG_TEXT 900000
 static char g1571DiagText[G1571_DIAG_TEXT];	// diag text, at exit and for /diag1571.html
+#endif /* DIAG1571_LOG */
 #endif
 EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 {
@@ -1795,7 +1797,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 	inputMappings->directDiskSwapRequest = 0;
 	// Force an update on all the buttons now before we start emulation mode. 
 	iec_bus->ReadBrowseMode();
-
+#ifdef DIAG1571_LOG
 	// Diagnostics (SD:/pi1571-diag.txt at exit, /diag1571.html live).
 	extern bool g1571Diag;
 	void Diag1571Reset();
@@ -1806,8 +1808,11 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 	asm volatile ("mcr p15,0,%0,c9,c12,1" :: "r" ((1u << 31)));
 	extern u32 g1571ProfN[2], g1571ProfMax[2];
 	extern u64 g1571Prof[2][6];
-	u32 uiDiv = 0;
 	#define PMU1571(v) asm volatile ("mrc p15,0,%0,c9,c13,0" : "=r" (v))
+#else
+	#define PMU1571(v)
+#endif /* DIAG1571_LOG */
+	u32 uiDiv = 0;
 	// The 1571 also drives SRQ (fast serial clock), so it uses the 1581's
 	// output function, which includes SRQ.
 	pi1571.m6502.SetBusFunctions(read6502_1571, write6502_1571);
@@ -1858,17 +1863,18 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 	ctBefore = read32(ARM_SYSTIMER_CLO);
 #endif	
 #endif
+#ifdef DIAG1571_LOG
 		u32 pt0 = 0, pt1 = 0, pt2 = 0, pt3 = 0, pt4 = 0, pt5 = 0;
 		PMU1571(pt0);
-
+#endif /* DIAG1571_LOG */
 		iec_bus->ReadEmulationMode1571();
-#if D71SUBPROF
+#ifdef DIAG1571_LOG
 		{
 			u32 ptR; PMU1571(ptR);
 			extern u64 g1571Sub[2][10];
 			g1571Sub[pi1571.fast2MHz ? 1 : 0][8] += ptR - pt0;
 		}
-#endif
+#endif /* DIAG1571_LOG */
 
 		pi1571.m6502.SYNC();
 		pi1571.m6502.Step();	// If the CPU reads or writes to the VIA then clk and data can change
@@ -1922,73 +1928,77 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 		bool exitDoAutoLoad = false;
 		if (uiRan)
 		{
-		{
-			extern volatile bool g1571DumpRequest;
-			if (g1571DumpRequest)
+#ifdef DIAG1571_LOG
 			{
-				g1571DumpRequest = false;
+				extern volatile bool g1571DumpRequest;
+				if (g1571DumpRequest)
 				{
-					int Diag1571Format(char* text, int size);
-					char* dump = g1571DiagText;
-					int n = Diag1571Format(dump, G1571_DIAG_TEXT);
-					if (n > (int)G1571_DIAG_TEXT) n = G1571_DIAG_TEXT;
-					FIL fp;
-					UINT written;
-					if (f_open(&fp, "SD:/pi1571-diag-now.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+					g1571DumpRequest = false;
 					{
-						f_write(&fp, dump, n, &written);
-						f_close(&fp);
+						int Diag1571Format(char *text, int size);
+						char *dump = g1571DiagText;
+						int n = Diag1571Format(dump, G1571_DIAG_TEXT);
+						if (n > (int)G1571_DIAG_TEXT)
+							n = G1571_DIAG_TEXT;
+						FIL fp;
+						UINT written;
+						if (f_open(&fp, "SD:/pi1571-diag-now.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+						{
+							f_write(&fp, dump, n, &written);
+							f_close(&fp);
+						}
+						void Diag1571ResetTiming();
+						Diag1571ResetTiming();
 					}
-					void Diag1571ResetTiming();
-					Diag1571ResetTiming();
 				}
 			}
-		}
-		iec_bus->ReadGPIOUserInput(true);
+#endif /* DIAG1571_LOG */
+			iec_bus->ReadGPIOUserInput(true);
 
-		// Other core will check the uart (as it is slow) (could enable uart irqs - will they execute on this core?)
+			// Other core will check the uart (as it is slow) (could enable uart irqs - will they execute on this core?)
 #if not defined(EXPERIMENTALZERO)
-		inputMappings->CheckKeyboardEmulationMode(numberOfImages, numberOfImagesMax);
+			inputMappings->CheckKeyboardEmulationMode(numberOfImages, numberOfImagesMax);
 #endif
-		inputMappings->CheckButtonsEmulationMode();
-
+			inputMappings->CheckButtonsEmulationMode();
 
 #if defined(CMDHD_SUPPORT)
-		if (PanelLayout())
-		{
-			// Same as the CMD HD: only the exit button leaves, ENTER does not.
-			// Held for a second it inserts the next selected image instead.
-			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
-#if not defined(EXPERIMENTALZERO) // review later
-			exitEmulation |= inputMappings->KeyboardEscape();
-#endif
-		}
-		else
-#endif
-			exitEmulation = inputMappings->Exit();
-		exitDoAutoLoad = inputMappings->AutoLoad();
-#if defined(CMDHD_SUPPORT)
-		{
-			if (options.GetCMDUI() && PanelButtons(false))
+			if (PanelLayout())
 			{
-				pi1571.FullReset();
-				for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
-				{
-					iec_bus->ReadEmulationMode1571();
-					pi1571.m6502.SYNC();
-					pi1571.m6502.Step();
-					pi1571.Update();
-				}
-				continue;
-			}
-		}
+				// Same as the CMD HD: only the exit button leaves, ENTER does not.
+				// Held for a second it inserts the next selected image instead.
+				exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO) // review later
+				exitEmulation |= inputMappings->KeyboardEscape();
 #endif
-		}	// uiRan
+			}
+			else
+#endif
+				exitEmulation = inputMappings->Exit();
+			exitDoAutoLoad = inputMappings->AutoLoad();
+#if defined(CMDHD_SUPPORT)
+			{
+				if (options.GetCMDUI() && PanelButtons(false))
+				{
+					pi1571.FullReset();
+					for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
+					{
+						iec_bus->ReadEmulationMode1571();
+						pi1571.m6502.SYNC();
+						pi1571.m6502.Step();
+						pi1571.Update();
+					}
+					continue;
+				}
+			}
+#endif
+		} // uiRan
 		PMU1571(pt3);
 		// We have now output so HERE is where the next phi2 cycle starts.
 		pi1571.Update();
 		PMU1571(pt4);
+#ifdef DIAG1571_LOG
 		pt5 = pt4;
+#endif /* DIAG1571_LOG */		
 		bool second = pi1571.fast2MHz;
 		if (second)
 		{
@@ -2002,6 +2012,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 			pi1571.UpdateSecondCycle();
 			PMU1571(pt5);
 		}
+#ifdef DIAG1571_LOG
 		{
 			int m = second ? 1 : 0;
 			g1571Prof[m][0] += pt1 - pt0;
@@ -2013,8 +2024,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 			g1571ProfN[m]++;
 			if (pt5 - pt0 > g1571ProfMax[m]) g1571ProfMax[m] = pt5 - pt0;
 		}
-
-
+#endif /* DIAG1571_LOG */
 		bool reset = iec_bus->IsReset();
 		if (reset)
 			resetCount++;
@@ -2077,6 +2087,7 @@ extern int mount_new;
 			}
 		} while (ctAfter == ctBefore);
 #endif
+#ifdef DIAG1571_LOG
 		{
 			extern u32 g1571Loops, g1571Overruns, g1571Overruns2MHz, g1571MaxCt;
 			unsigned loopCt = ctAfter - ctBefore;
@@ -2088,6 +2099,7 @@ extern int mount_new;
 				if (loopCt > g1571MaxCt) g1571MaxCt = loopCt;
 			}
 		}
+#endif /* DIAG1571_LOG */		
 		ctBefore = ctAfter;
 
 
@@ -2163,44 +2175,47 @@ extern int mount_new;
 #endif
 		}
 	}
+
+	iec_bus->SetFastSerialSRQ(false);
+	iec_bus->SetFastSerialData(false);
+	iec_bus->RefreshOuts1581();
+#ifdef DIAG1571_LOG
+	// 1571 diagnostics (test builds): SD:/pi1571-diag.txt
+	int Diag1571Format(char *text, int size);
+	g1571Diag = false;
+	char *text = g1571DiagText;
+	int n = Diag1571Format(text, G1571_DIAG_TEXT);
+	if (n > (int)G1571_DIAG_TEXT)
+		n = G1571_DIAG_TEXT;
+	FIL fp;
+	UINT written;
+	// Keep the two previous logs (a C128 reset also ends the emulation
+	// and would overwrite the log of what went wrong).
+	f_unlink("SD:/pi1571-diag-2.txt");
+	f_rename("SD:/pi1571-diag-1.txt", "SD:/pi1571-diag-2.txt");
+	f_rename("SD:/pi1571-diag.txt", "SD:/pi1571-diag-1.txt");
+	if (f_open(&fp, "SD:/pi1571-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
 	{
-		iec_bus->SetFastSerialSRQ(false);
-		iec_bus->SetFastSerialData(false);
-		iec_bus->RefreshOuts1581();
-		// 1571 diagnostics (test builds): SD:/pi1571-diag.txt
-		int Diag1571Format(char* text, int size);
-		g1571Diag = false;
-		char* text = g1571DiagText;
-		int n = Diag1571Format(text, G1571_DIAG_TEXT);
-		if (n > (int)G1571_DIAG_TEXT) n = G1571_DIAG_TEXT;
-		FIL fp;
-		UINT written;
-		// Keep the two previous logs (a C128 reset also ends the emulation
-		// and would overwrite the log of what went wrong).
-		f_unlink("SD:/pi1571-diag-2.txt");
-		f_rename("SD:/pi1571-diag-1.txt", "SD:/pi1571-diag-2.txt");
-		f_rename("SD:/pi1571-diag.txt", "SD:/pi1571-diag-1.txt");
-		if (f_open(&fp, "SD:/pi1571-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
-		{
-			f_write(&fp, text, n, &written);
-			f_close(&fp);
-		}
+		f_write(&fp, text, n, &written);
+		f_close(&fp);
 	}
-	#undef PMU1571
-	IEC_Bus::buttonStep = 1;	// the browser reads the buttons on every pass
+#endif /* DIAG1571_LOG */
+#undef PMU1571
+
+	IEC_Bus::buttonStep = 1; // the browser reads the buttons on every pass
 	return exitReason;
 }
 
 #endif
 
 #if defined(PI1581SUPPORT)
-void F81Reset();
-int F81Format(char* text, int size);
-
 EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 {
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
+#ifdef DIAG1581_LOG
+void F81Reset();
 	F81Reset();
+#endif // DIAG1581_LOG
 	bool oldLED = false;
 	unsigned ctBefore = 0;
 	unsigned ctAfter = 0;
@@ -2473,9 +2488,11 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		}
 
 	}
-#ifdef FOR_DEBUGGING	
+#ifdef DIAG1581_LOG
 	// Fast serial diagnostics (not for merging): read pi1581-diag.txt on a PC.
 	{
+		int F81Format(char* text, int size);
+
 		static char text[600000];
 		int n = F81Format(text, sizeof(text));
 		if (n > (int)sizeof(text)) n = sizeof(text);
@@ -2491,7 +2508,7 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 			f_close(&fp);
 		}
 	}
-#endif /* FOR_DEBUGGING */	
+#endif /* DIAG1581_LOG */
 	return exitReason;
 }
 #endif

@@ -55,7 +55,7 @@ enum
 	VIA1PA_BYTE_READY = 0x80,
 };
 
-
+#ifdef DIAG1571_LOG
 ///////////////////////////////////////////////////////////////////////////////////////
 // 1571 diagnostics (test builds): a ring of the last events, written to
 // SD:/pi1571-diag.txt when the 1571 emulation is left.
@@ -77,13 +77,9 @@ u64 g1571Sub[2][10];	// [8] bus read (GPLEV0) at the start of the loop
 // The fine timing points cost ~75 ARM cycles per microsecond themselves:
 // only in a build made to measure (D71SUBPROF 1).
 #define PMUR(v) asm volatile ("mrc p15,0,%0,c9,c13,0" : "=r" (v))
-#if D71SUBPROF
 #define PMUS(v) PMUR(v)
 #define SUBADD(m, i, d) (g1571Sub[m][i] += (d))
-#else
-#define PMUS(v) ((v) = 0)
-#define SUBADD(m, i, d) ((void)(d))
-#endif					// ARM cycles per loop section
+// ARM cycles per loop section
 struct Diag1571Entry { u32 t; u16 pc; u8 type, v; };
 static const u32 D71_N = 16384;	// power of two
 static Diag1571Entry d71Log[D71_N];
@@ -245,6 +241,10 @@ void Diag1571Jobs()
 			Diag1571Log(21 + i, s_u8Memory[i]);
 		}
 }
+#else
+#define PMUS(v) ((v) = 0)
+#define SUBADD(m, i, d) ((void)(d))
+#endif // DIAG1571_LOG
 
 u8 read6502_1571(u16 address)
 {
@@ -253,6 +253,7 @@ u8 read6502_1571(u16 address)
 	switch (address >> 12)
 	{
 		case 0x0:
+#ifdef DIAG1571_LOG
 			if (address == 0x85 && g1571Diag)
 			{
 				// Slow serial byte (ACPTR $E9C9 returns it with LDA $85 at
@@ -263,6 +264,7 @@ u8 read6502_1571(u16 address)
 				if ((pc >= 0xea2b && pc <= 0xea2d) || (pc >= 0xb168 && pc <= 0xb16a) || (pc >= 0xb31c && pc <= 0xb31e) || (pc >= 0xb3b4 && pc <= 0xb3b6))
 					Diag1571Log(32, s_u8Memory[0x85]);
 			}
+#endif // DIAG1571_LOG
 			return s_u8Memory[address & 0x7ff];
 		case 0x1:
 			if ((address & 0x1c00) == 0x1800)
@@ -281,7 +283,9 @@ u8 read6502_1571(u16 address)
 			pi1571.wdActiveCycles = 4000000;
 			{
 				u8 v = pi1571.wd1770.Read(address & 3);
+#ifdef DIAG1571_LOG
 				Diag1571WDRead(address & 3, v);
+#endif // DIAG1571_LOG
 				// A Read/Write Sector that ended without error (not busy, no
 				// Record Not Found / CRC error) ends the swap report.
 				if ((address & 3) == 0 && pi1571.swapPending && pi1571.swapReported && (pi1571.wdLastCmd & 0xc0) == 0x80 && !(v & 0x19))
@@ -314,7 +318,9 @@ void write6502_1571(u16 address, const u8 value)
 					v = (v & 0xf0) | 0x0b;
 					pi1571.swapFix46 = true;
 					pi1571.swapReported = true;
+#ifdef DIAG1571_LOG
 					Diag1571Log(31, 3);
+#endif // DIAG1571_LOG
 				}
 				if (pi1571.wdBlind)
 				{
@@ -346,7 +352,9 @@ void write6502_1571(u16 address, const u8 value)
 				if ((address & 0xf) == 0xd && (value & 1) && pi1571.swapPending && !pi1571.wdBlind)
 				{
 					pi1571.swapPending = false;
+#ifdef DIAG1571_LOG
 					Diag1571Log(31, 6);
+#endif // DIAG1571_LOG
 				}
 				pi1571.VIA[0].Write(address, value);
 			}
@@ -363,7 +371,9 @@ void write6502_1571(u16 address, const u8 value)
 		case 0x2:
 		case 0x3:
 			pi1571.wdActiveCycles = 4000000;	// keep the WD1770 clocked for ~2 s
+#ifdef DIAG1571_LOG
 			Diag1571Log(11 + (address & 3), value);
+#endif // DIAG1571_LOG
 			if ((address & 3) == 0)
 			{
 				pi1571.wdLastCmd = value;
@@ -373,7 +383,9 @@ void write6502_1571(u16 address, const u8 value)
 				if ((value & 0xf0) == 0xf0 && pi1571.swapPending)
 				{
 					pi1571.swapPending = false;
+#ifdef DIAG1571_LOG
 					Diag1571Log(31, 5);
+#endif // DIAG1571_LOG
 				}
 				// After a swap the first Read/Write Sector fails (Record Not
 				// Found), so the 1571 ROM takes its own error path and the
@@ -395,8 +407,10 @@ void write6502_1571(u16 address, const u8 value)
 				// What the WD1770 sees when a command starts: the cylinder,
 				// and disk (b0 a disk, b1 MFM, b2 side 1, b3 head on cylinder 0).
 				const DiskImage* d = pi1571.wd1770.GetDiskImage();
+#ifdef DIAG1571_LOG
 				Diag1571Log(28, (u8)pi1571.wd1770.GetCurrentTrack());
 				Diag1571Log(29, (u8)((d ? 1 : 0) | (d && d->IsMFM() ? 2 : 0) | (pi1571.drive.Side() ? 4 : 0) | (pi1571.drive.Track() < 2 ? 8 : 0)));
+#endif // DIAG1571_LOG
 			}
 			pi1571.wd1770.Write(address & 3, value);
 			break;
@@ -409,7 +423,9 @@ void write6502_1571(u16 address, const u8 value)
 static void VIA1PortA_OnPortOut_1571(void* pUserData, unsigned char status)
 {
 	Pi1571* pi = (Pi1571*)pUserData;
+#ifdef DIAG1571_LOG
 	Diag1571Log(20, status);
+#endif // DIAG1571_LOG
 	pi->drive.SetSide((status & VIA1PA_SIDE) ? 1 : 0);
 	pi->wd1770.SetSide((status & VIA1PA_SIDE) ? 1 : 0);
 	pi->fast2MHz = (status & VIA1PA_2MHZ) != 0;
@@ -486,10 +502,10 @@ void Pi1571::Update()
 
 	u32 u0, u1, u2, u3, u4;
 	PMUS(u0);
+#ifdef DIAG1571_LOG
 	d71Cycles++;
 	if ((d71Cycles & 63) == 0)
 		Diag1571Jobs();
-#if D71LINELOG
 	{
 		// bus lines as the drive sees them (1 = low)
 		static bool la, lc, ld, ls;
@@ -499,7 +515,7 @@ void Pi1571::Update()
 		if (d != ld) { Diag1571Log(10, d); ld = d; }
 		if (q != ls) { ls = q; }	// (SRQ edges filled the log; not logged)
 	}
-#endif
+#endif /* DIAG1571_LOG */
 	PMUS(u1);
 	CIAExecute();
 	FastSerial();
@@ -516,7 +532,9 @@ void Pi1571::Update()
 		{
 			wdDisk = disk;
 			wd1770.Insert(disk && disk->IsMFM() ? (DiskImage*)disk : 0);
+#ifdef DIAG1571_LOG
 			Diag1571Log(30, (u8)((disk ? 1 : 0) | (disk && disk->IsMFM() ? 2 : 0)));
+#endif /* DIAG1571_LOG */
 		}
 		wd1770.SetHeadTrack(drive.Track() >> 1);
 		wd1770.Execute8();	// WD1770 at 8 MHz: 8 ticks
@@ -531,7 +549,9 @@ void Pi1571::Update()
 				// Not a caddy swap (e.g. the image was reloaded): no disk
 				// change for the DOS.
 				swapIgnored++;
+#ifdef DIAG1571_LOG
 				Diag1571Log(31, 4);
+#endif /* DIAG1571_LOG */
 			}
 			else if (swapLastDisk && cur)
 			{
@@ -539,7 +559,9 @@ void Pi1571::Update()
 				swapReported = false;
 				for (int i = 0; i < 6; ++i) swapJobs[i] = s_u8Memory[i];
 				swapCount++;
+#ifdef DIAG1571_LOG
 				Diag1571Log(31, 1);
+#endif /* DIAG1571_LOG */
 			}
 			swapLastDisk = cur;
 			swapByUser = false;
@@ -579,7 +601,9 @@ void Pi1571::DiskChangeJobs()
 			else if (!swapReported)
 			{
 				s_u8Memory[i] = j = 0x0b;
+#ifdef DIAG1571_LOG
 				Diag1571Log(31, 2);
+#endif /* DIAG1571_LOG */
 			}
 		}
 		swapJobs[i] = j;
@@ -642,7 +666,9 @@ void Pi1571::Reset()
 	wdDisk = 0;
 	swapLastDisk = 0;
 	swapPending = false; swapFix46 = false; wdBlind = false;
+#ifdef DIAG1571_LOG
 	Diag1571Log(30, 0x80 | (drive.GetDiskImage() ? 1 : 0) | (drive.GetDiskImage() && drive.GetDiskImage()->IsMFM() ? 2 : 0));
+#endif /* DIAG1571_LOG */
 	fast2MHz = false;
 	byteReadyLatch = false;
 	drivingSRQ = false;
