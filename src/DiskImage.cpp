@@ -2149,7 +2149,8 @@ unsigned DiskImage::CreateNewD71DiskInRAM(const char* filenameNew, const char* I
 	const char* name = strrchr(filenameNew, '/');
 	name = name ? name + 1 : filenameNew;
 	size_t nameLength = strlen(name);
-	if (nameLength >= 4 && strcasecmp(name + nameLength - 4, ".d71") == 0)
+	if ((nameLength >= 4) && 
+		((strcmp(name + nameLength - 4, ".d71") == 0) || (strcmp(name + nameLength - 4, ".D71") == 0)))
 		nameLength -= 4;
 	if (nameLength > 16)
 		nameLength = 16;

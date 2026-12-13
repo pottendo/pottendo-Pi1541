@@ -2520,6 +2520,11 @@ int IEC_Commands::CreateNewDisk(char* filenameNew, const char* ID, bool automoun
 	return WriteNewDiskInRAM(filenameNew, automount, length);
 }
 
+#if !defined(__CIRCLE__)
+extern "C" {
+	void SetACTLed(bool on);
+}
+#endif
 
 int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned length)
 {
