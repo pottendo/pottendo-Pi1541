@@ -57,6 +57,10 @@ extern void SwitchDrive(const char* drive);
 extern int numberOfUSBMassStorageDevices;
 extern void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
+#if !defined(__CIRCLE__) && !defined(__PICO2__) && !defined(ESP32)
+static inline unsigned get_tick() { return read32(ARM_SYSTIMER_CLO); }
+#endif
+
 #define WaitWhile(checkStatus) \
 	do\
 	{\
@@ -121,7 +125,7 @@ static void SetHeaderVersion()
 
 #define ERROR_00_OK 0
 #define ERROR_SCRATCHED 1			//01,FILES SCRATCHED,XX,00
-//20,READ ERROR,TT,SS		header not found
+#define ERROR_20_READ_ERROR 20		//20,READ ERROR,TT,SS
 //21,READ ERROR,TT,SS		sync not found
 //22,READ ERROR,TT,SS		header checksum fail
 //23,READ ERROR,TT,SS		data block checksum fail
@@ -166,6 +170,9 @@ void Error(u8 errorCode, u8 track = 0, u8 sector = 0)
 		break;
 		case ERROR_SCRATCHED:
 			msg = "FILES SCRATCHED";
+		break;
+		case ERROR_20_READ_ERROR:
+			msg = "READ ERROR";
 		break;
 		case ERROR_25_WRITE_ERROR:
 			msg = "WRITE ERROR";
@@ -225,6 +232,8 @@ void IEC_Commands::Channel::Close()
 	}
 	cursor = 0;
 	bytesSent = 0;
+	allocated = false;
+	directory = false;
 }
 
 IEC_Commands::IEC_Commands(IEC_Bus* bus) : iec_bus(bus)
@@ -255,6 +264,11 @@ void IEC_Commands::Reset(void)
 	atnSequence = ATN_SEQUENCE_IDLE;
 	deviceRole = DEVICE_ROLE_PASSIVE;
 	commandCode = 0;
+	primaryCommand = false;
+	jiffyTalk = false;
+	jiffyBlock = false;
+	jiffyBlockStarted = false;
+	jiffyReported = false;
 	Error(ERROR_00_OK);
 	CloseAllChannels();
 }
@@ -364,9 +378,248 @@ bool IEC_Commands::WriteIECSerialPort(u8 data, bool eoi)
 	return false;
 }
 
+static unsigned bs = 0;
+bool IEC_Commands::WriteIECSerialPortJiffy(u8 data, bool eoi)
+{
+#if defined(__CIRCLE__)
+	EnterCritical(FIQ_LEVEL);
+#endif
+	iec_bus->ReleaseClock();
+	unsigned ct = get_tick();
+#if defined(__CIRCLE__)
+	unsigned interruptWindow = ct;
+#endif
+	do
+	{
+		iec_bus->ReadBrowseMode(false);
+		if (iec_bus->IsAtnAsserted())
+		{
+#if defined(__CIRCLE__)
+			LeaveCritical();
+#endif
+			return true;
+		}
+		if (iec_bus->IsDataReleased())
+			break;
+		unsigned now = get_tick();
+		if (now - ct > 1000000)
+		{
+#if defined(__CIRCLE__)
+			LeaveCritical();
+#endif
+			DEBUG_LOG("%s: timeout waiting for listener, byte %u", __FUNCTION__, bs);
+			return true;
+		}
+#if defined(__CIRCLE__)
+		if (now - interruptWindow >= 5000)
+		{
+			// Bound interrupt latency while the listener is not ready.
+			LeaveCritical();
+			EnterCritical(FIQ_LEVEL);
+			interruptWindow = get_tick();
+		}
+#endif
+	}
+	while (true);
+
+	ct = get_tick();
+	// 4x 2bit transfer
+	iec_bus->setJiffyClkDat(!(data & 1), !(data & 2));
+	while (get_tick() - ct < 17);
+	iec_bus->setJiffyClkDat(!(data & 4), !(data & 8));
+	while (get_tick() - ct < 28);
+	iec_bus->setJiffyClkDat(!(data & 16), !(data & 32));
+	while (get_tick() - ct < 39);
+	iec_bus->setJiffyClkDat(!(data & 64), !(data & 128));
+	while (get_tick() - ct < 50);
+
+	// last byte?
+	if (eoi) 
+	{
+		iec_bus->setJiffyClkDat(false, true);
+		//DEBUG_LOG("%s: EOI, 0x%02x, sent = %d\r\n", __FUNCTION__, data, bs);
+	}
+	else
+	{
+		bs++;
+		iec_bus->setJiffyClkDat(true, false);
+	}
+	while (get_tick() - ct < 61);
+
+	iec_bus->ReleaseData();
+	while (get_tick() - ct < 63);
+#if defined(__CIRCLE__)
+	LeaveCritical();
+#endif
+
+	do
+	{
+		iec_bus->ReadBrowseMode(false);
+		if (get_tick() - ct > 500000)
+		{
+			DEBUG_LOG("%s: timeout waiting for byte acknowledgment, byte %u", __FUNCTION__, bs);
+			return true;
+		}
+		if (iec_bus->IsAtnAsserted())
+			return true;
+	}
+	while(iec_bus->IsDataReleased());
+
+	return false;
+
+#if 0
+	IEC_Bus::AssertData();
+	IEC_Bus::AssertClock();
+	IEC_Bus::WaitMicroSeconds(3);
+	u16 w[10] = { 100, 100, 200, 200, 310, 310, 410, 410 };
+	for (u8 i = 0; i < 8;)
+		if (data & 1 << i)
+			IEC_Bus::ReleaseData();
+		else 
+			IEC_Bus::AssertData();
+		nsDelay(w[i]);
+		i++;
+		if (data & 1 << i) 
+		{
+			IEC_Bus::ReleaseClock();
+			//WaitWhile(IEC_Bus::IsClockReleased());
+		}
+		else 
+		{
+			IEC_Bus::AssertClock();
+			//WaitWhile(IEC_Bus::IsClockAsserted());
+		}
+		nsDelay(w[i]);
+		i++;
+	}
+	if (eoi) // End Or Identify
+	{
+		IEC_Bus::AssertClock();
+		IEC_Bus::ReleaseData();
+		nsDelay(520);
+		//WaitWhile(IEC_Bus::IsClockReleased());
+	}
+	// After the eighth bit has been sent, it's the listener's turn to acknowledge. At this moment, the Clock line is asserted and the Data line is released.
+	IEC_Bus::WaitMicroSeconds(3 + 10);
+	WaitWhile(IEC_Bus::IsDataReleased());
+	return false;
+#endif
+}
+
+bool IEC_Commands::WriteIECSerialPortJiffyBlock(const u8* data, u32 length, u32& sent)
+{
+	sent = 0;
+	if (length == 0)
+	{
+		iec_bus->WaitMicroSeconds(100);
+		iec_bus->ReleaseClock();
+		iec_bus->WaitMicroSeconds(100);
+		iec_bus->AssertClock();
+		iec_bus->WaitMicroSeconds(100);
+		iec_bus->ReleaseClock();
+		return false;
+	}
+
+	if (jiffyBlockStarted)
+		iec_bus->WaitMicroSeconds(175);
+
+	unsigned start = get_tick();
+	do
+	{
+		iec_bus->ReadBrowseMode(false);
+		if (iec_bus->IsAtnAsserted())
+			return true;
+		if (get_tick() - start > 500000)
+		{
+			DEBUG_LOG("%s: timeout waiting for block receiver", __FUNCTION__);
+			return true;
+		}
+	}
+	while (iec_bus->IsDataAsserted());
+
+	iec_bus->setJiffyClkDat(false, true);
+	iec_bus->WaitMicroSeconds(60);
+#if defined(__CIRCLE__)
+	EnterCritical(FIQ_LEVEL);
+	unsigned interruptWindow = get_tick();
+#endif
+	for (u32 i = 0; i < length; ++i)
+	{
+		iec_bus->setJiffyClkDat(false, false);
+		iec_bus->WaitMicroSeconds(2);
+		start = get_tick();
+		do
+		{
+			iec_bus->ReadBrowseMode(false);
+			if (iec_bus->IsAtnAsserted())
+			{
+#if defined(__CIRCLE__)
+				LeaveCritical();
+#endif
+				return true;
+			}
+			if (iec_bus->IsDataAsserted())
+				break;
+			unsigned now = get_tick();
+			if (now - start > 1000000)
+			{
+#if defined(__CIRCLE__)
+				LeaveCritical();
+#endif
+				DEBUG_LOG("%s: timeout waiting for block byte receiver", __FUNCTION__);
+				return true;
+			}
+#if defined(__CIRCLE__)
+			if (now - interruptWindow >= 5000)
+			{
+				LeaveCritical();
+				EnterCritical(FIQ_LEVEL);
+				interruptWindow = get_tick();
+			}
+#endif
+		}
+		while (true);
+
+		start = get_tick();
+		while (get_tick() - start < 6);
+		u8 value = data[i];
+		iec_bus->setJiffyClkDat(!(value & 1), !(value & 2));
+		while (get_tick() - start < 17);
+		iec_bus->setJiffyClkDat(!(value & 4), !(value & 8));
+		while (get_tick() - start < 27);
+		iec_bus->setJiffyClkDat(!(value & 16), !(value & 32));
+		while (get_tick() - start < 39);
+		iec_bus->setJiffyClkDat(!(value & 64), !(value & 128));
+		while (get_tick() - start < 50);
+		++sent;
+	}
+	iec_bus->setJiffyClkDat(true, false);
+#if defined(__CIRCLE__)
+	LeaveCritical();
+#endif
+	jiffyBlockStarted = true;
+	return false;
+}
+
 bool IEC_Commands::ReadIECSerialPort(u8& byte)
 {
 	byte = 0;
+	bool detectJiffy = false;
+#if defined(__CIRCLE__)
+	if (primaryCommand && atnSequence == ATN_SEQUENCE_RECEIVE_COMMAND_CODE && deviceID >= 8)
+	{
+		for (unsigned i = 0; i < 15; ++i)
+		{
+			if (channels[i].allocated && !channels[i].directory &&
+				(i != 0 || channels[i].command[0] == '#'))
+			{
+				detectJiffy = false;
+				break;
+			}
+			detectJiffy |= channels[i].allocated;
+		}
+	}
+#endif
 
 	// When the talker is ready it releases the Clock line.
 	WaitWhile(iec_bus->IsClockAsserted());
@@ -393,6 +646,23 @@ bool IEC_Commands::ReadIECSerialPort(u8& byte)
 
 	for (u8 i = 0; i < 8; ++i)
 	{
+		if (detectJiffy && i == 7 && (byte >> 1) == 0x40 + deviceID)
+		{
+			unsigned start = get_tick();
+			do
+			{
+				iec_bus->ReadBrowseMode(false);
+				if (CheckATN()) return true;
+			}
+			while (iec_bus->IsClockAsserted() && get_tick() - start < 200);
+			if (iec_bus->IsClockAsserted())
+			{
+				iec_bus->AssertData();
+				iec_bus->WaitMicroSeconds(80);
+				iec_bus->ReleaseData();
+				jiffyTalk = true;
+			}
+		}
 		WaitWhile(iec_bus->IsClockAsserted());
 		byte = (byte >> 1) | (!!iec_bus->IsDataReleased() << 7);
 		WaitWhile(iec_bus->IsClockReleased());
@@ -463,7 +733,7 @@ IEC_Commands::UpdateAction IEC_Commands::SimulateIECUpdate(void)
 	/*
 	DEBUG_LOG("%s: atnSequence=%d, deviceRole=%d, commandCode=%02x, secondaryAddress=%02x, receivedEOI=%d, updateAction=%d", 
 	    __FUNCTION__, atnSequence, deviceRole, commandCode, secondaryAddress, receivedEOI, updateAction);
-		*/
+	*/
 	switch (atnSequence)
 	{
 		case ATN_SEQUENCE_IDLE:
@@ -478,6 +748,10 @@ IEC_Commands::UpdateAction IEC_Commands::SimulateIECUpdate(void)
 			iec_bus->AssertData();
 
 			deviceRole = DEVICE_ROLE_PASSIVE;
+			primaryCommand = true;
+			jiffyTalk = false;
+			jiffyBlock = false;
+			jiffyBlockStarted = false;
 			atnSequence = ATN_SEQUENCE_RECEIVE_COMMAND_CODE;
 			receivedEOI = false;
 
@@ -491,6 +765,7 @@ IEC_Commands::UpdateAction IEC_Commands::SimulateIECUpdate(void)
 		break;
 		case ATN_SEQUENCE_RECEIVE_COMMAND_CODE:
 			ReadIECSerialPort(commandCode);
+			primaryCommand = false;
 			// Command Code
 			// 20 Listen + device address (0-1e)
 			// 3f Unlisten
@@ -629,6 +904,14 @@ cont:
 			else if ((commandCode & 0x60) == 0x60)	// Set secondary addresses for 6*, e* and f* commands
 			{
 				secondaryAddress = commandCode & 0x0f;
+				if (jiffyTalk && deviceRole == DEVICE_ROLE_TALK && commandCode == 0x61)
+				{
+					secondaryAddress = 0;
+					jiffyBlock = true;
+					// LOAD switches to block mode after the two-byte load address.
+					if (!channels[0].directory && channels[0].bytesSent > 2)
+						channels[0].bytesSent = 2;
+				}
 
 				//if (deviceID < 8)
 				//	DEBUG_LOG("device = %d, CC=0x%02x secondaddr = 0x%02x\r\n", deviceID, commandCode, secondaryAddress);
@@ -712,6 +995,13 @@ cont:
 					// We should be able to open files now but doing so takes time and breaks communication.
 					// So instead, we just cache what we need to know and open the file later (at the start of talking or listening).
 					Channel& channel = channels[secondaryAddress];
+					if ((commandCode & 0xf0) == 0xf0)
+					{
+						channel.Close();
+						channel.allocated = true;
+						channel.directory = channelCommand.buffer[0] == '$';
+						jiffyReported = false;
+					}
 					memcpy(channel.command, channelCommand.buffer, channelCommand.cursor);
 				}
 
@@ -1816,6 +2106,11 @@ void IEC_Commands::Listen()
 
 void IEC_Commands::Talk()
 {
+	if (jiffyTalk && (!jiffyReported || jiffyBlock))
+	{
+		DEBUG_LOG("%s: negotiated JiffyDOS %s transfer", __FUNCTION__, jiffyBlock ? "block" : "byte");
+		jiffyReported = true;
+	}
 	//DEBUG_LOG("Tk %02x %02x\r\n", commandCode, secondaryAddress);
 
 	//if (secondaryAddress == 0xf) //channel 0xf (15) is reserved as the command channel.
@@ -1831,17 +2126,15 @@ void IEC_Commands::Talk()
 	}
 	else
 	{
-		Channel& channelCommand = channels[15];
-		//DEBUG_LOG("cmd = %s\r\n", channelCommand.buffer);
-
-		if (channelCommand.buffer[0] == '$')
+		if (channels[secondaryAddress].command[0] == '$')
 		{
-			LoadDirectory();
+			LoadDirectory(jiffyTalk);
 		}
 		else
 		{
 			OpenFile();
-			LoadFile();
+			if (channels[secondaryAddress].command[0] != '#')
+				LoadFile();
 		}
 	}
 }
@@ -1893,14 +2186,50 @@ bool IEC_Commands::FindFirst(DIR& dir, const char* matchstr, FILINFO& filInfo)
 	}
 }
 
-bool IEC_Commands::SendBuffer(Channel& channel, bool eoi)
+bool IEC_Commands::SendBuffer(Channel& channel, bool eoi, bool is_jiffy, u32 start)
 {
-	for (u32 i = 0; i < channel.cursor; ++i)
+	is_jiffy = is_jiffy || jiffyTalk;
+	if (is_jiffy && jiffyBlock)
+	{
+		for (u32 i = start; i < channel.cursor;)
+		{
+			u32 length = std::min<u32>(254, channel.cursor - i);
+			u32 sent;
+			bool failed = WriteIECSerialPortJiffyBlock(channel.buffer + i, length, sent);
+			channel.bytesSent += sent;
+			i += sent;
+			if (failed)
+				return true;
+		}
+		if (eoi)
+		{
+			u32 sent;
+			if (WriteIECSerialPortJiffyBlock(nullptr, 0, sent))
+				return true;
+		}
+		channel.cursor = 0;
+		return false;
+	}
+
+	for (u32 i = start; i < channel.cursor; ++i)
 	{
 		u8 finalbyte = eoi && (channel.bytesSent == (channel.fileSize - 1));
-		if (WriteIECSerialPort(channel.buffer[i], finalbyte))
+		if (is_jiffy)
 		{
-			return true;
+			//DEBUG_LOG("%s: Jiffy sending 0x%02x", __FUNCTION__, channel.buffer[i]);
+			unsigned b = get_tick();
+			if (WriteIECSerialPortJiffy(channel.buffer[i], finalbyte))
+			{
+				return true;
+			}
+			//DEBUG_LOG("%s: Jiffy sent 0x%02x in %u ticks", __FUNCTION__, channel.buffer[i], get_tick() - b);
+		}
+		else
+		{
+			if (WriteIECSerialPort(channel.buffer[i], finalbyte))
+			{
+				return true;
+			}
 		}
 		channel.bytesSent++;
 	}
@@ -1912,110 +2241,126 @@ void IEC_Commands::LoadFile()
 {
 	Channel& channel = channels[secondaryAddress];
 
-	//DEBUG_LOG("LoadFile %s %s\r\n", channel.buffer, channel.filInfo.fname);
-
-	if (channel.filInfo.fname[0] != 0)
+	if (!channel.open || channel.writing)
 	{
-		FSIZE_t size = f_size(&channel.file);
-		FSIZE_t sizeRemaining = size;
-		UINT bytesRead;
-		channel.fileSize = (u32)channel.filInfo.fsize;
-
-		char* ext = strrchr((char*)channel.filInfo.fname, '.');
-		if (toupper((char)ext[1]) == 'P' && isdigit(ext[2]) && isdigit(ext[3]))
-		{
-			bool validP00 = false;
-
-			f_read(&channel.file, channel.buffer, 26, &bytesRead);
-			if (bytesRead > 0)
-			{
-				if (strncmp((const char*)channel.buffer, "C64File", 7) == 0)
-				{
-					validP00 = channel.buffer[0x19] == 0;
-					sizeRemaining -= bytesRead;
-					channel.bytesSent += bytesRead;
-				}
-
-				if (!validP00)
-					f_lseek(&channel.file, 0);
-			}
-		}
-		else if (toupper((char)ext[1]) == 'T' && ext[2] == '6' && ext[3] == '4')
-		{
-			bool validT64 = false;
-
-			f_read(&channel.file, channel.buffer, sizeof(channel.buffer), &bytesRead);
-
-			if (bytesRead > 0)
-			{
-				if ((memcmp(channel.buffer, "C64 tape image file", 20) == 0) || (memcmp(channel.buffer, "C64s tape image file", 21) == 0))
-				{
-					DEBUG_LOG("T64\r\n");
-					u16 version = channel.buffer[0x20] | (channel.buffer[0x21] << 8);
-					u16 entries = channel.buffer[0x22] | (channel.buffer[0x23] << 8);
-					u16 entriesUsed = channel.buffer[0x24] | (channel.buffer[0x25] << 8);
-					char name[25] = { 0 };
-					strncpy(name, (const char*)(channel.buffer + 0x28), 24);
-
-					DEBUG_LOG("%x %d %d %s\r\n", version, entries, entriesUsed, name);
-
-					u16 entryIndex;
-
-					for (entryIndex = 0; entryIndex < entriesUsed; ++entryIndex)
-					{
-						char nameEntry[17] = { 0 };
-						int offset = 0x40 + entryIndex * 32;
-						u8 type = channel.buffer[offset];
-						u8 fileType = channel.buffer[offset + 1];
-						u16 startAddress = channel.buffer[offset + 2] | (channel.buffer[offset + 3] << 8);
-						u16 endAddress = channel.buffer[offset + 4] | (channel.buffer[offset + 5] << 8);
-						u32 fileOffset = channel.buffer[offset + 8] | (channel.buffer[offset + 9] << 8) | (channel.buffer[offset + 10] << 16) | (channel.buffer[offset + 11] << 24);
-						strncpy(nameEntry, (const char*)(channel.buffer + offset + 0x10), 16);
-
-						DEBUG_LOG("%d %02x %04x %04x %0x8 %s\r\n", type, fileType, startAddress, endAddress, fileOffset, nameEntry);
-
-						channel.bytesSent = 0;
-						channel.buffer[0] = startAddress & 0xff;
-						channel.buffer[1] = (startAddress >> 8) & 0xff;
-	
-						validT64 = true;
-						sizeRemaining = endAddress - startAddress;
-						channel.fileSize = sizeRemaining + 2;
-						channel.bytesSent = 0;
-						channel.cursor = 2;
-
-						SendBuffer(channel, false);
-
-						f_lseek(&channel.file, fileOffset);
-
-						break; // For now only load the first file.
-					}
-				}
-
-				if (!validT64)
-					f_lseek(&channel.file, 0);
-			}
-		}
-
-		do
-		{
-			f_read(&channel.file, channel.buffer, sizeof(channel.buffer), &bytesRead);
-			if (bytesRead > 0)
-			{
-				//DEBUG_LOG("%d %d %d\r\n", (int)size, bytesRead, (int)sizeRemaining);
-				sizeRemaining -= bytesRead;
-				channel.cursor = bytesRead;
-				if (SendBuffer(channel, sizeRemaining <= 0))
-					return;
-			}
-		}
-		while (bytesRead > 0);
+		DEBUG_LOG("%s: file not open for reading", __FUNCTION__);
+		return;
 	}
-	else
+
+	auto seek = [&](FSIZE_t offset) -> bool
 	{
-		//DEBUG_LOG("Can't find %s", channel.buffer);
-		DEBUG_LOG("!!!8\r\n");
-		Error(ERROR_62_FILE_NOT_FOUND);
+		FRESULT result = f_lseek(&channel.file, offset);
+		if (result != FR_OK)
+		{
+			DEBUG_LOG("%s: seek failed (%d)", __FUNCTION__, result);
+			Error(ERROR_20_READ_ERROR);
+			return false;
+		}
+		return true;
+	};
+	auto read = [&](UINT length, UINT& bytesRead) -> bool
+	{
+		FRESULT result = f_read(&channel.file, channel.buffer, length, &bytesRead);
+		if (result != FR_OK)
+		{
+			DEBUG_LOG("%s: read failed (%d)", __FUNCTION__, result);
+			Error(ERROR_20_READ_ERROR);
+			return false;
+		}
+		return true;
+	};
+
+	FSIZE_t physicalSize = f_size(&channel.file);
+	FSIZE_t dataOffset = 0;
+	FSIZE_t dataSize = physicalSize;
+	u8 prefix[2] = { 0, 0 };
+	u32 prefixSize = 0;
+	UINT bytesRead;
+	const char* ext = strrchr((const char*)channel.filInfo.fname, '.');
+
+	if (ext && strlen(ext) == 4 && toupper((unsigned char)ext[1]) == 'P' &&
+		isdigit((unsigned char)ext[2]) && isdigit((unsigned char)ext[3]))
+	{
+		if (!seek(0) || !read(26, bytesRead))
+			return;
+		if (bytesRead == 26 && memcmp(channel.buffer, "C64File", 7) == 0 && channel.buffer[0x19] == 0)
+		{
+			dataOffset = 26;
+			dataSize -= dataOffset;
+		}
+	}
+	else if (ext && strcasecmp(ext, ".T64") == 0)
+	{
+		if (!seek(0) || !read(sizeof(channel.buffer), bytesRead))
+			return;
+		if (bytesRead >= 0x60 &&
+			(memcmp(channel.buffer, "C64 tape image file", 20) == 0 ||
+			 memcmp(channel.buffer, "C64s tape image file", 21) == 0) &&
+			(channel.buffer[0x24] || channel.buffer[0x25]))
+		{
+			const u8* entry = channel.buffer + 0x40;
+			u16 startAddress = entry[2] | (entry[3] << 8);
+			u16 endAddress = entry[4] | (entry[5] << 8);
+			u32 fileOffset = (u32)entry[8] | ((u32)entry[9] << 8) |
+				((u32)entry[10] << 16) | ((u32)entry[11] << 24);
+			if (endAddress < startAddress || fileOffset > physicalSize ||
+				(FSIZE_t)(endAddress - startAddress) > physicalSize - fileOffset)
+			{
+				DEBUG_LOG("%s: invalid T64 entry", __FUNCTION__);
+				Error(ERROR_20_READ_ERROR);
+				return;
+			}
+			prefix[0] = startAddress & 0xff;
+			prefix[1] = startAddress >> 8;
+			prefixSize = 2;
+			dataOffset = fileOffset;
+			dataSize = endAddress - startAddress;
+		}
+	}
+
+	if (dataSize > 0xffffffffULL - prefixSize)
+	{
+		DEBUG_LOG("%s: file is too large", __FUNCTION__);
+		Error(ERROR_20_READ_ERROR);
+		return;
+	}
+	channel.fileSize = (u32)dataSize + prefixSize;
+	if (channel.bytesSent > channel.fileSize)
+	{
+		DEBUG_LOG("%s: file shortened during transfer", __FUNCTION__);
+		Error(ERROR_20_READ_ERROR);
+		return;
+	}
+
+	if (channel.bytesSent < prefixSize)
+	{
+		memcpy(channel.buffer, prefix, prefixSize);
+		channel.cursor = prefixSize;
+		if (SendBuffer(channel, channel.fileSize == prefixSize, false, channel.bytesSent))
+			return;
+	}
+
+	FSIZE_t remaining = channel.fileSize - channel.bytesSent;
+	if (remaining == 0)
+		return;
+	if (!seek(dataOffset + channel.bytesSent - prefixSize))
+		return;
+
+	while (remaining > 0)
+	{
+		UINT length = (UINT)std::min<FSIZE_t>(remaining, sizeof(channel.buffer));
+		if (!read(length, bytesRead))
+			return;
+		if (bytesRead != length)
+		{
+			DEBUG_LOG("%s: unexpected end of file", __FUNCTION__);
+			Error(ERROR_20_READ_ERROR);
+			return;
+		}
+		remaining -= bytesRead;
+		channel.cursor = bytesRead;
+		if (SendBuffer(channel, remaining == 0))
+			return;
 	}
 }
 
@@ -2050,7 +2395,8 @@ void IEC_Commands::SendError()
 	do
 	{
 		finalByte = index == len;
-		if (WriteIECSerialPort(ErrorMessage[index++], finalByte))
+		u8 byte = ErrorMessage[index++];
+		if (jiffyTalk ? WriteIECSerialPortJiffy(byte, finalByte) : WriteIECSerialPort(byte, finalByte))
 			break;
 	}
 	while (!finalByte);
@@ -2148,18 +2494,39 @@ struct _greater
 	}
 };
 
-void IEC_Commands::LoadDirectory()
+extern void hexdump(const unsigned char *buf, int len);
+
+void IEC_Commands::LoadDirectory(bool is_jiffy)
 {
 	DIR dir;
 	char* ext;
 	FRESULT res;
-
-	Channel& channel = channels[0];
+	char tmp[256];
+	Channel& channel = channels[secondaryAddress];
+	u32 skip = channel.bytesSent;
 
 	memcpy(channel.buffer, DirectoryHeader, sizeof(DirectoryHeader));
 	channel.cursor = sizeof(DirectoryHeader);
+	f_getcwd(tmp, 256);
+	//DEBUG_LOG("%s: %s, %s\r\n", __FUNCTION__, tmp, is_jiffy ? "jiffy" : "normal");
 
-	//DEBUG_LOG("%s: $\r\n", __FUNCTION__);
+	auto sendDirectoryBuffer = [&](bool eoi) -> bool
+	{
+		u32 start = std::min(skip, channel.cursor);
+		skip -= start;
+		if (eoi)
+		{
+			if (skip != 0)
+			{
+				DEBUG_LOG("LoadDirectory: channel %u offset %u exceeds listing length %u",
+					secondaryAddress, channel.bytesSent, channel.bytesSent - skip);
+				return true;
+			}
+			channel.fileSize = channel.bytesSent + channel.cursor - start;
+			channel.filInfo.fsize = channel.fileSize;
+		}
+		return SendBuffer(channel, eoi, is_jiffy, start);
+	};
 
 	FileBrowser::BrowsableList::Entry entry;
 	std::vector<FileBrowser::BrowsableList::Entry> entries;
@@ -2184,19 +2551,25 @@ void IEC_Commands::LoadDirectory()
 			std::sort(entries.begin(), entries.end(), _greater());
 		}
 	}
-
+bs = 0;
 	for (u32 i = 0; i < entries.size(); ++i)
 	{
 		FILINFO* filInfo = &entries[i].filImage;
 		const char* fileName = filInfo->fname;
-
+		//DEBUG_LOG("%s: filename = '%s'", __FUNCTION__, fileName);
 		if (!channel.CanFit(DIRECTORY_ENTRY_SIZE))
-			SendBuffer(channel, false);
+		{
+			if (sendDirectoryBuffer(false))
+				return;
+		}
 
 		if (filInfo->fattrib & AM_DIR) AddDirectoryEntry(channel, fileName, 0, 6);
 		else AddDirectoryEntry(channel, fileName, filInfo->fsize / 256 + 1, 2);
 	}
-	SendBuffer(channel, false);
+	//DEBUG_LOG("%s: cursor = %d", __FUNCTION__, channel.cursor);
+	//hexdump(channel.buffer, channel.cursor);
+	if (sendDirectoryBuffer(false))
+		return;
 
 	memcpy(channel.buffer, DirectoryBlocksFree, sizeof(DirectoryBlocksFree));
 
@@ -2226,9 +2599,7 @@ void IEC_Commands::LoadDirectory()
 	}
 	channel.cursor = sizeof(DirectoryBlocksFree);
 	
-	channel.filInfo.fsize = channel.bytesSent + channel.cursor;
-	channel.fileSize = (u32)channel.filInfo.fsize;
-	SendBuffer(channel, true);
+	sendDirectoryBuffer(true);
 }
 
 void IEC_Commands::OpenFile()
@@ -2439,6 +2810,11 @@ void IEC_Commands::OpenFile()
 						res = f_open(&channel.file, channel.filInfo.fname, mode);
 						if (res == FR_OK)
 							channel.open = true;
+						else
+						{
+							DEBUG_LOG("%s: open failed (%d)", __FUNCTION__, res);
+							Error(ERROR_20_READ_ERROR);
+						}
 						//DEBUG_LOG("Opened existing size = %d\r\n", (int)channel.filInfo.fsize);
 					}
 				}

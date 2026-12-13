@@ -135,6 +135,8 @@ protected:
 		u32 bytesSent;
 		u32 open : 1;
 		u32 writing : 1;
+		u32 allocated : 1;
+		u32 directory : 1;
 		u32 fileSize;
 
 		void Close();
@@ -144,6 +146,8 @@ protected:
 
 	bool CheckATN(void);
 	bool WriteIECSerialPort(u8 data, bool eoi);
+	bool WriteIECSerialPortJiffy(u8 data, bool eoi);
+	bool WriteIECSerialPortJiffyBlock(const u8* data, u32 length, u32& sent);
 	bool ReadIECSerialPort(u8& byte);
 
 	void Listen();
@@ -152,7 +156,7 @@ protected:
 	void SaveFile();
 
 	void AddDirectoryEntry(Channel& channel, const char* name, u16 blocks, int fileType);
-	void LoadDirectory();
+	void LoadDirectory(bool is_jiffy = false);
 	void OpenFile();
 	void CloseFile(u8 secondary);
 	void CloseAllChannels();
@@ -179,7 +183,7 @@ protected:
 	//void ProcessCommandFolderOnly(bool early);
 	void ProcessCommand(void);
 
-	bool SendBuffer(Channel& channel, bool eoi);
+	bool SendBuffer(Channel& channel, bool eoi, bool is_jiffy = false, u32 start = 0);
 
 	u8 GetFilenameCharacter(u8 value);
 
@@ -191,6 +195,11 @@ protected:
 	bool receivedEOI : 1;	// End Or Identify
 	bool usingVIC20 : 1;	// When sending data we need to wait longer for the 64 as its VICII may be stealing its cycles. VIC20 does not have this problem and can accept data faster.
 	bool autoBootFB128 : 1;
+	bool primaryCommand : 1;
+	bool jiffyTalk : 1;
+	bool jiffyBlock : 1;
+	bool jiffyBlockStarted : 1;
+	bool jiffyReported : 1;
 
 	u8 deviceID;
 	u8 secondaryAddress;

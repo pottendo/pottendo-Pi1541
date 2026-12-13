@@ -11,6 +11,12 @@ Supported commands:
 - General notes:
   Any command not listed below is currently not supported.
 
+  Circle builds negotiate JiffyDOS fast transfers for browser-mode directory
+  reads, including C128 `@$`, and file loads on channel 0. Filename and write
+  transfers use standard IEC. Fast reads fall back to standard IEC while a
+  non-directory channel other than channel 0, or a direct-access channel,
+  is open. JiffyDOS file loads and block transfers still require hardware testing.
+
 - Directory filters:
   To show only directories, both =B (CMD-compatible) and =D can be used.
   On a real Commodore drive D matches everything.

@@ -639,7 +639,7 @@ public:
 
 	} */
 
-	void ReadBrowseMode(void);
+	void ReadBrowseMode(bool updateUserInput = true);
 	void ReadGPIOUserInput(bool minimalCheck = false);
 	void ReadEmulationMode1541(void);
 #if defined(PI1571SUPPORT)
@@ -960,7 +960,7 @@ public:
 	// Manual methods used by IEC_Commands
 	inline void AssertData()
 	{
-		if (!DataSetToOut)
+		//if (!DataSetToOut)
 		{
 			DataSetToOut = true;
 			RefreshOuts1541();
@@ -968,7 +968,7 @@ public:
 	}
 	inline void ReleaseData()
 	{
-		if (DataSetToOut)
+		//if (DataSetToOut)
 		{
 			DataSetToOut = false;
 			RefreshOuts1541();
@@ -977,7 +977,7 @@ public:
 
 	inline void AssertClock()
 	{
-		if (!ClockSetToOut)
+		//if (!ClockSetToOut)
 		{
 			ClockSetToOut = true;
 			RefreshOuts1541();
@@ -985,7 +985,7 @@ public:
 	}
 	inline void ReleaseClock()
 	{
-		if (ClockSetToOut)
+		//if (ClockSetToOut)
 		{
 			ClockSetToOut = false;
 			RefreshOuts1541();
@@ -1010,6 +1010,12 @@ public:
 	inline bool IsClockSetToOut() { return ClockSetToOut; }
 	inline bool IsReset() { return Resetting; }
 
+	inline void setJiffyClkDat(bool clk, bool data)
+	{
+		ClockSetToOut = clk;
+		DataSetToOut = data;
+		RefreshOuts1541();
+	}
 	inline void WaitWhileAtnAsserted()
 	{
 		while (IsAtnAsserted())

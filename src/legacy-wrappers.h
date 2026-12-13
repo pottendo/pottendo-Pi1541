@@ -26,9 +26,11 @@ void reboot_hook(void);
 void Reboot_Pi(void);
 static inline void delay_us(u32 usec) { Kernel.get_timer()->usDelay(usec); }
 static inline void usDelay(u32 usec) { Kernel.get_timer()->usDelay(usec); }
+static inline void nsDelay(u32 nsec) { Kernel.get_timer()->nsDelay(nsec); }
 static inline void MsDelay(u32 msec) { Kernel.get_timer()->usDelay(msec * 1000L); }
 static inline void MsDelay_s(u32 msec) { Kernel.get_scheduler()->MsSleep(msec); }
 static inline void MsDelay_core0pd(u32 msec) { Kernel.get_timer()->MsDelayPowerDown(msec); }
+static inline unsigned get_tick(void) { return Kernel.get_timer()->GetClockTicks(); }
 
 void USPiInitialize(void);
 void TimerSystemInitialize(void);
