@@ -945,7 +945,7 @@ void FileBrowser::DisplayPNG(FILINFO& filIcon, int x, int y)
 				}
 				else
 				{
-					DEBUG_LOG("Invalid PNG size %d x %d\r\n", w, h);
+					DEBUG_LOG("%s: Invalid PNG size %d x %d\r\n", __FUNCTION__, w, h);
 				}
 #endif
 				free(PNG);
@@ -1283,7 +1283,7 @@ void FileBrowser::UpdateInputFolders()
 				{
 					roms->currentROMIndex = next;
 					roms->lastManualSelectedROMIndex = next;
-					DEBUG_LOG("Cycle ROM %d %s\r\n", next, roms->ROMNames[next]);
+					DEBUG_LOG("%s: Cycle ROM %d %s\r\n", __FUNCTION__, next, roms->ROMNames[next]);
 					ShowDeviceAndROM();
 					break;
 				}
@@ -1453,7 +1453,7 @@ bool FileBrowser::SelectROMOrDevice(u32 index)
 	{
 		roms->currentROMIndex = index;
 		roms->lastManualSelectedROMIndex = index;
-		DEBUG_LOG("Swap ROM %d %s\r\n", index, roms->ROMNames[index]);
+		DEBUG_LOG("%s: Swap ROM %d %s\r\n", __FUNCTION__, index, roms->ROMNames[index]);
 		ShowDeviceAndROM();
 		return true;
 	}

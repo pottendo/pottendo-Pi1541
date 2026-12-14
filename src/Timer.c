@@ -99,7 +99,7 @@ unsigned TimerStartKernelTimer(unsigned nDelay, TKernelTimerHandler* pHandler, v
 	{
 		//LeaveCritical();
 
-		DEBUG_LOG("System limit of kernel timers exceeded\r\n");
+		DEBUG_LOG("%s: System limit of kernel timers exceeded\r\n", __FUNCTION__);
 
 		return 0;
 	}

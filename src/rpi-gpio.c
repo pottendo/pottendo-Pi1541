@@ -230,7 +230,7 @@ void RPI_UpdateTouch(void)
 			modified_ids |= 1 << touchid;
 
 			if (!((1 << touchid) & known_ids))
-				DEBUG_LOG("x = %d, y = %d, touchid = %d\n", x, y, touchid);
+				DEBUG_LOG("%s: x = %d, y = %d, touchid = %d\n", __FUNCTION__, x, y, touchid);
 
 		}
 
@@ -240,7 +240,7 @@ void RPI_UpdateTouch(void)
 		{
 			if (released_ids & (1 << i))
 			{
-				DEBUG_LOG("Released %d, known = %x modified = %x\n", i, known_ids, modified_ids);
+				DEBUG_LOG("%s: Released %d, known = %x modified = %x\n", __FUNCTION__, i, known_ids, modified_ids);
 				modified_ids &= ~(1 << i);
 			}
 		}

@@ -269,10 +269,10 @@ void DiskImage::DumpTrack(unsigned track)
 	unsigned char* src = tracks[track];
 #endif
 	unsigned trackLength = trackLengths[track];
-	DEBUG_LOG("track = %d trackLength = %d\r\n", track, trackLength);
+	DEBUG_LOG("%s: track = %d trackLength = %d\r\n", __FUNCTION__, track, trackLength);
 	for (unsigned index = 0; index < trackLength; ++index)
 	{
-		DEBUG_LOG("%d %02x\r\n", index, src[index]);
+		DEBUG_LOG("%s: %d %02x\r\n", __FUNCTION__, index, src[index]);
 	}
 }
 
@@ -376,7 +376,7 @@ bool DiskImage::WriteD64(char* name)
 
 	if (!GetID(34, id))
 	{
-		DEBUG_LOG("Cannot find directory sector.\r\n");
+		DEBUG_LOG("%s: Cannot find directory sector.\r\n", __FUNCTION__);
 		return false;
 	}
 
@@ -391,7 +391,7 @@ bool DiskImage::WriteD64(char* name)
 		BYTE d64data[MAXBLOCKSONDISK * 256], *d64ptr;
 		int blocks_to_save = 0;
 
-		DEBUG_LOG("Writing D64 file...\r\n");
+		DEBUG_LOG("%s: Writing D64 file...\r\n", __FUNCTION__);
 
 		memset(d64data, 0, sizeof(d64data));
 
@@ -417,7 +417,7 @@ bool DiskImage::WriteD64(char* name)
 		if (f_write(&fp, d64data, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
 			SetACTLed(false);
-			DEBUG_LOG("Cannot write d64 data.\r\n");
+			DEBUG_LOG("%s: Cannot write d64 data.\r\n", __FUNCTION__);
 			f_close(&fp);
 			return false;
 		}
@@ -427,13 +427,13 @@ bool DiskImage::WriteD64(char* name)
 		//f_utime(fileInfo->fname, fileInfo);
 		SetACTLed(false);
 
-		DEBUG_LOG("Converted %d blocks into D64 file\r\n", blocks_to_save);
+		DEBUG_LOG("%s: Converted %d blocks into D64 file\r\n", __FUNCTION__, blocks_to_save);
 
 		return true;
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -521,7 +521,7 @@ bool DiskImage::WriteD71()
 	static BYTE d71data[BLOCKSONDISK * 2 * 256];
 	BYTE* d71ptr = d71data;
 	memset(d71data, 0, sizeof(d71data));
-	DEBUG_LOG("Writing D71 file...");
+	DEBUG_LOG("%s: Writing D71 file...", __FUNCTION__);
 	for (unsigned side = 0; side < 2; ++side)
 	{
 		for (unsigned t = 0; t < 35; ++t)
@@ -554,7 +554,7 @@ bool DiskImage::WriteD71()
 	SetACTLed(false);
 	SAVELOG("    D71 written, %s\r\n", ok ? "ok" : "FAILED");
 	if (!ok)
-		DEBUG_LOG("Cannot write d71 data.");
+		DEBUG_LOG("%s: Cannot write d71 data.", __FUNCTION__);
 	return ok;
 #else
 	return false;
@@ -665,7 +665,7 @@ bool DiskImage::OpenIMD(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 	if (size < 4 || memcmp(diskImage, "IMD", 3) != 0)
 	{
-		DEBUG_LOG("IMD: no IMD header");
+		DEBUG_LOG("%s: IMD: no IMD header", __FUNCTION__);
 		return false;
 	}
 	unsigned p = 0;
@@ -700,7 +700,7 @@ bool DiskImage::OpenIMD(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 		p += 5;
 		if (nsec > IMD_MAX_SECTORS || sizeCode > 3)	// (0xff: a size per sector - not supported)
 		{
-			DEBUG_LOG("IMD: unsupported track record (cyl %u, %u sectors, size %u)", cyl, nsec, sizeCode);
+			DEBUG_LOG("%s: IMD: unsupported track record (cyl %u, %u sectors, size %u)", __FUNCTION__, cyl, nsec, sizeCode);
 			break;
 		}
 		unsigned head = headByte & 1;
@@ -741,7 +741,7 @@ bool DiskImage::OpenIMD(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 	attachedImageSize = size;
 	diskType = IMD;
 	dirty = false;
-	DEBUG_LOG("IMD: %u tracks", tracksRead);
+	DEBUG_LOG("%s: IMD: %u tracks", __FUNCTION__, tracksRead);
 	return true;
 }
 
@@ -759,7 +759,7 @@ bool DiskImage::WriteIMD()
 	FIL fp;
 	if (f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
 	{
-		DEBUG_LOG("Failed to open %s for write", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 	SetACTLed(true);
@@ -858,7 +858,7 @@ bool DiskImage::WriteIMD()
 	f_close(&fp);
 	SetACTLed(false);
 	if (!ok)
-		DEBUG_LOG("Cannot write IMD data.");
+		DEBUG_LOG("%s: Cannot write IMD data.", __FUNCTION__);
 	return ok;
 }
 
@@ -1168,7 +1168,7 @@ bool DiskImage::WriteD81(char *name)
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -1280,7 +1280,7 @@ bool DiskImage::WriteG64(char* name)
 		int index = 0, track;
 		BYTE buffer[MAX_TRACK_LENGTH], tempfillbyte;
 
-		DEBUG_LOG("Writing G64 file...\r\n");
+		DEBUG_LOG("%s: Writing G64 file...\r\n", __FUNCTION__);
 		//DEBUG_LOG("G64 Track Length = %d", G64_TRACK_MAXLEN);
 
 		strcpy((char *)header, "GCR-1541");
@@ -1294,7 +1294,7 @@ bool DiskImage::WriteG64(char* name)
 		if (f_write(&fp, header, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
 			SetACTLed(false);
-			DEBUG_LOG("Cannot write G64 header.\r\n");
+			DEBUG_LOG("%s: Cannot write G64 header.\r\n", __FUNCTION__);
 			f_close(&fp);
 			return false;
 		}
@@ -1344,7 +1344,7 @@ bool DiskImage::WriteG64(char* name)
 			if (f_write(&fp, gcr_track, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 			{
 				SetACTLed(false);
-				DEBUG_LOG("Cannot write track data.\r\n");
+				DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 				f_close(&fp);
 				return false;
 			}
@@ -1358,7 +1358,7 @@ bool DiskImage::WriteG64(char* name)
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -1398,7 +1398,7 @@ bool DiskImage::OpenNIB(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 			unsigned char v = diskImage[0x11 + h_index];
 			trackDensity[track] = (v & 0x03);
 
-			DEBUG_LOG("Converting NIB track %d (%d.%d)\r\n", track, track >> 1, track & 1 ? 5 : 0);
+			DEBUG_LOG("%s: Converting NIB track %d (%d.%d)\r\n", __FUNCTION__, track, track >> 1, track & 1 ? 5 : 0);
 
 			unsigned char* nibdata = diskImage + (t_index * NIB_TRACK_LENGTH) + 0x100;
 			int align;
@@ -1423,7 +1423,7 @@ bool DiskImage::OpenNIB(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 		}
 
 
-		DEBUG_LOG("Successfully parsed NIB data for %d tracks\n", t_index);
+		DEBUG_LOG("%s: Successfully parsed NIB data for %d tracks\n", __FUNCTION__, t_index);
 		diskType = NIB;
 		return true;
 	}
@@ -1446,7 +1446,7 @@ bool DiskImage::WriteNIB()
 		char header[0x100];
 		int header_entry = 0;
 
-		DEBUG_LOG("Converting to NIB format...\n");
+		DEBUG_LOG("%s: Converting to NIB format...\n", __FUNCTION__);
 
 		memset(header, 0, sizeof(header));
 
@@ -1467,7 +1467,7 @@ bool DiskImage::WriteNIB()
 		SetACTLed(true);
 		if (f_write(&fp, header, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
-			DEBUG_LOG("Cannot write track data.\r\n");
+			DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 		}
 		else
 		{
@@ -1482,7 +1482,7 @@ bool DiskImage::WriteNIB()
 					if (f_write(&fp, tracks[track], bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 #endif
 					{
-						DEBUG_LOG("Cannot write track data.\r\n");
+						DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 					}
 				}
 			}
@@ -1491,13 +1491,13 @@ bool DiskImage::WriteNIB()
 
 		f_close(&fp);
 
-		DEBUG_LOG("nSuccessfully saved NIB\r\n");
+		DEBUG_LOG("%s: nSuccessfully saved NIB\r\n", __FUNCTION__);
 
 		return true;
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -1545,7 +1545,7 @@ bool DiskImage::WriteNBZ()
 			UINT bytesRead;
 			f_read(&fp, readBuffer, READBUFFER_SIZE, &bytesRead);
 			f_close(&fp);
-			DEBUG_LOG("Reloaded %s - %d for compression\r\n", fileInfo->fname, bytesRead);
+			DEBUG_LOG("%s: Reloaded %s - %d for compression\r\n", __FUNCTION__, fileInfo->fname, bytesRead);
 			bytesRead = LZ_Compress(readBuffer, compressionBuffer, bytesRead);
 
 			if (bytesRead)
@@ -1558,7 +1558,7 @@ bool DiskImage::WriteNBZ()
 
 					if (f_write(&fp, compressionBuffer, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 					{
-						DEBUG_LOG("Cannot write NBZ data.\r\n");
+						DEBUG_LOG("%s: Cannot write NBZ data.\r\n", __FUNCTION__);
 					}
 					else
 					{
@@ -1610,7 +1610,7 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 		unsigned char* newDiskImage = (unsigned char*)malloc(READBUFFER_SIZE);
 
-		DEBUG_LOG("T64 %d %d %d %s\r\n", version, entries, entriesUsed, name);
+		DEBUG_LOG("%s: T64 %d %d %d %s\r\n", __FUNCTION__, version, entries, entriesUsed, name);
 
 		if (entriesUsed == 0)
 			entriesUsed = 1;
@@ -1630,7 +1630,7 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 					int offset = 0x40 + entryIndex * 32;
 					u8 type = diskImage[offset];
 					u8 fileType = diskImage[offset + 1];
-					DEBUG_LOG("type=%d\r\n", fileType);
+					DEBUG_LOG("%s: type=%d\r\n", __FUNCTION__, fileType);
 
 					//if (fileType == DIRECTRY_ENTRY_FILE_TYPE_PRG)
 					{
@@ -1643,8 +1643,8 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 						unsigned char* data = (unsigned char*)malloc(length + 2);
 
-						DEBUG_LOG("sa=%04x ea=%04x l=%d\r\n", startAddress, endAddress, length);
-						DEBUG_LOG("n=%s\r\n", nameEntry);
+						DEBUG_LOG("%s: sa=%04x ea=%04x l=%d\r\n", __FUNCTION__, startAddress, endAddress, length);
+						DEBUG_LOG("%s: n=%s\r\n", __FUNCTION__, nameEntry);
 
 						if (data)
 						{

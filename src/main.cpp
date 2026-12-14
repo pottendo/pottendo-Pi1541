@@ -341,13 +341,13 @@ void InitialiseHardware()
 	if (!options.GetHeadLess())
 	{
 		screen = new Screen();
-		DEBUG_LOG("opening screen\r\n");
+		DEBUG_LOG("%s: opening screen\r\n", __FUNCTION__);
 	}
 	else 
 #endif
 	{
 		screen = new ScreenHeadLess();
-		DEBUG_LOG("running headless\n");
+		DEBUG_LOG("%s: running headless\n", __FUNCTION__);
 	}
 #if !defined(__PICO2__)	&& !defined(ESP32)
 	if (!options.GetDisableHDMI())
@@ -1672,7 +1672,7 @@ extern int mount_new;
 				// If this ever occurs then we have taken too long (ie >1us) and lost a cycle.
 				// Cycle accuracy is now in jeopardy. If this occurs during critical communication loops then emulation can fail!
 #if defined(__PICO2__) || defined(ESP32)
-				DEBUG_LOG("! ct = %d\n", ct);
+				DEBUG_LOG("%s: ! ct = %d\n", __FUNCTION__, ct);
 #endif				
 				//delay(1000 * 10);
 				//sprintf(tempBuffer, "-%d-", ct);
@@ -2079,7 +2079,7 @@ extern int mount_new;
 				// If this ever occurs then we have taken too long (ie >1us) and lost a cycle.
 				// Cycle accuracy is now in jeopardy. If this occurs during critical communication loops then emulation can fail!
 #if defined(__PICO2__) || defined(ESP32)
-				DEBUG_LOG("! ct = %d\n", ct);
+				DEBUG_LOG("%s: ! ct = %d\n", __FUNCTION__, ct);
 #endif				
 				//delay(1000 * 10);
 				//sprintf(tempBuffer, "-%d-", ct);
@@ -2627,7 +2627,7 @@ void __not_in_flash_func(emulator)(void)
 							else if (DiskImage::IsDiskImageExtention(fileBrowserSelectedName))
 							{
 								const FILINFO* filInfoSelected = _m_IEC_Commands->GetImageSelected();
-								DEBUG_LOG("IEC mounting %s\r\n", filInfoSelected->fname);
+								DEBUG_LOG("%s: IEC mounting %s\r\n", __FUNCTION__, filInfoSelected->fname);
 								bool readOnly = (filInfoSelected->fattrib & AM_RDO) != 0;
 
 								if (diskCaddy.Insert(filInfoSelected, readOnly))
@@ -2636,7 +2636,7 @@ void __not_in_flash_func(emulator)(void)
 								}
 								else
 								{
-									DEBUG_LOG("no mount\r\n");
+									DEBUG_LOG("%s: no mount\r\n", __FUNCTION__);
 									_m_IEC_Commands->MountFailed();
 									fileBrowserSelectedName = 0;
 								}
@@ -2862,7 +2862,7 @@ extern int mount_new;
 				}
 			}
 #endif
-			DEBUG_LOG("Exited emulation %d\r\n", exitReason);
+			DEBUG_LOG("%s: Exited emulation %d\r\n", __FUNCTION__, exitReason);
 #if defined(CMDHD_SUPPORT)			
 			SWAPLOG("[left emulation, reason %d (%s), device %u]\r\n", (int)exitReason,
 				exitReason == EXIT_RESET ? "bus reset" : exitReason == EXIT_KEYBOARD ? "exit button" : "other",
@@ -2984,7 +2984,7 @@ extern "C"
 		enable_MMU_and_IDCaches();
 		_enable_unaligned_access();
 
-		DEBUG_LOG("emulator running on core %d\r\n", _get_core());
+		DEBUG_LOG("%s: emulator running on core %d\r\n", __FUNCTION__, _get_core());
 		emulator();
 	}
 }
@@ -3022,15 +3022,15 @@ static bool AttemptToLoadROMCMDHD(const char* ROMName)
 		if (piCMDHD.SetROM(bootROM, bytesRead))
 		{
 			strncpy(cmdhdRomName, ROMName, sizeof(cmdhdRomName) - 1);
-			DEBUG_LOG("Opened CMD HD boot ROM %s (%d bytes)\r\n", cmdhdRomName, bytesRead);
+			DEBUG_LOG("%s: Opened CMD HD boot ROM %s (%d bytes)\r\n", __FUNCTION__, cmdhdRomName, bytesRead);
 			return true;
 		}
-		DEBUG_LOG("CMD HD boot ROM %s has the wrong size (%d bytes; expected 16384 or 32768)\r\n", ROMName, bytesRead);
+		DEBUG_LOG("%s: CMD HD boot ROM %s has the wrong size (%d bytes; expected 16384 or 32768)\r\n", __FUNCTION__, ROMName, bytesRead);
 		return false;
 	}
 	else
 	{
-		DEBUG_LOG("COULD NOT OPEN ROM FILE;- %s!\r\n", ROMName);
+		DEBUG_LOG("%s: COULD NOT OPEN ROM FILE;- %s!\r\n", __FUNCTION__, ROMName);
 		return false;
 	}
 }
@@ -3083,13 +3083,13 @@ static bool AttemptToLoadROM(const char* ROMName, int index)
 		roms.ROMValid[index] = true;
 		SetACTLed(false);
 		f_close(&fp);
-		DEBUG_LOG("Opened ROM %s %d %d %d 0x%08x\r\n", ROMName, ROMs::ROM_SIZE, bytesRead, bytesRead == ROMs::ROM_SIZE, hash);
+		DEBUG_LOG("%s: Opened ROM %s %d %d %d 0x%08x\r\n", __FUNCTION__, ROMName, ROMs::ROM_SIZE, bytesRead, bytesRead == ROMs::ROM_SIZE, hash);
 		return true;
 	}
 	else
 	{
 		roms.ROMValid[index] = false;
-		DEBUG_LOG("COULD NOT OPEN ROM FILE;- %s!\r\n", ROMName);
+		DEBUG_LOG("%s: COULD NOT OPEN ROM FILE;- %s!\r\n", __FUNCTION__, ROMName);
 		return false;
 	}
 }
@@ -3199,7 +3199,7 @@ static void CheckOptions()
 
 	globalDeviceID = (u8)options.GetDeviceID();
 	resetDeviceID = globalDeviceID;
-	DEBUG_LOG("DeviceID = %d\r\n", globalDeviceID);
+	DEBUG_LOG("%s: DeviceID = %d\r\n", __FUNCTION__, globalDeviceID);
 
 	const char* FontROMName = options.GetRomFontName();
 	if (FontROMName)
@@ -3283,7 +3283,7 @@ static void CheckOptions()
 			}
 			f_close(&fp);
 		}
-		DEBUG_LOG("1571 ROM %s: %s", ROMName1571, roms.ROM1571Valid ? "loaded" : "not found (D71 images will not run)");
+		DEBUG_LOG("%s: 1571 ROM %s: %s", __FUNCTION__, ROMName1571, roms.ROM1571Valid ? "loaded" : "not found (D71 images will not run)");
 	}
 #endif
 #if defined(CMDHD_SUPPORT)
@@ -3567,7 +3567,7 @@ extern "C"
 		FRESULT res;
 		FATFS fileSystemSD;
 
-		DEBUG_LOG("Pi1541 Kernel Main\n");
+		DEBUG_LOG("%s: Pi1541 Kernel Main\n", __FUNCTION__);
 #if !defined(EXPERIMENTALZERO)		
 		FATFS fileSystemUSB[16];
 #endif		
@@ -3590,7 +3590,7 @@ extern "C"
 #if defined(__PICO2__)
 		FRESULT fr = f_mount(&fileSystemSD, "SD:", 1);
     	if (FR_OK != fr) {
-        	DEBUG_LOG("f_mount error: (%d)\n", fr);
+		DEBUG_LOG("%s: f_mount error: (%d)\n", __FUNCTION__, fr);
 			return;
     	}		
 #endif
@@ -3634,9 +3634,9 @@ extern "C"
 		playsound = options.SoundOnGPIO();
 		headSoundFreq = 1000000 / options.SoundOnGPIOFreq();	// 1200Hz = 1/1200 * 10^6;
 		headSoundCounterDuration = 1000 * options.SoundOnGPIODuration();
-		DEBUG_LOG("Sound: %s", (playsound > 0) ? "GPIO" : (playsound == 0) ? "DMA" : "OFF") ;
+		DEBUG_LOG("%s: Sound: %s", __FUNCTION__, (playsound > 0) ? "GPIO" : (playsound == 0) ? "DMA" : "OFF") ;
 		if (playsound > 0)
-			DEBUG_LOG("%d Freq, %dus duration", options.SoundOnGPIOFreq(), options.SoundOnGPIODuration());
+			DEBUG_LOG("%s: %d Freq, %dus duration", __FUNCTION__, options.SoundOnGPIOFreq(), options.SoundOnGPIODuration());
 
 		if (!options.QuickBoot() && options.LogoDisplayDelay())
 			iec_bus->WaitMicroSeconds(options.LogoDisplayDelay() * 1000000);
@@ -3650,13 +3650,13 @@ extern "C"
 #endif
 		USPiInitialize();
 		numberOfUSBMassStorageDevices = USPiMassStorageDeviceAvailable();
-		DEBUG_LOG("%d USB Mass Storage Devices found\r\n", numberOfUSBMassStorageDevices);
+		DEBUG_LOG("%s: %d USB Mass Storage Devices found\r\n", __FUNCTION__, numberOfUSBMassStorageDevices);
 
 		USBKeyboardDetected = USPiKeyboardAvailable();
 		if (!USBKeyboardDetected)
-			DEBUG_LOG("Keyboard not found\r\n");
+			DEBUG_LOG("%s: Keyboard not found\r\n", __FUNCTION__);
 		else
-			DEBUG_LOG("Keyboard found\r\n");
+			DEBUG_LOG("%s: Keyboard found\r\n", __FUNCTION__);
 
 		//if (!USPiMouseAvailable())
 		//	DEBUG_LOG("Mouse not found\r\n");

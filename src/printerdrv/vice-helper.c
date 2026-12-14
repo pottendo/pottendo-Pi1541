@@ -628,7 +628,7 @@ static int start_raster(void)
     if (gfx_enabled) {
         if (gfx_rows > SIZE_MAX - raster_height
             || reserve_gfx_rows(gfx_rows + raster_height) < 0) {
-            DEBUG_LOG("Cannot reserve graphics page buffer.");
+            DEBUG_LOG("%s: Cannot reserve graphics page buffer.", __FUNCTION__);
             raster_error = 1;
             return -1;
         }
@@ -765,7 +765,7 @@ static void render_raster(void)
 
     if (gfx_page_height != 0 && raster_y == raster_height
         && append_gfx_page_end() < 0) {
-        DEBUG_LOG("Cannot store graphics page boundary.");
+        DEBUG_LOG("%s: Cannot store graphics page boundary.", __FUNCTION__);
         raster_error = 1;
     }
 }
@@ -798,16 +798,16 @@ int output_select_open(unsigned int prnr, output_parameter_t *output_parameter)
     gfx_page_height = gfx_enabled ? raster_height : 0;
     if (gfx_enabled) {
         if (gfx_width != 0 && gfx_width != raster_width && gfx_rows > 0) {
-            DEBUG_LOG("Printer output dimensions changed during graphics "
-                      "capture.");
+            DEBUG_LOG("%s: Printer output dimensions changed during graphics "
+                      "capture.", __FUNCTION__);
             raster_error = 1;
             return -1;
         }
         if (gfx_rows > 0
             && (gfx_dpi_x != output_parameter->dpi_x
                 || gfx_dpi_y != output_parameter->dpi_y)) {
-            DEBUG_LOG("Printer output resolution changed during graphics "
-                      "capture.");
+            DEBUG_LOG("%s: Printer output resolution changed during graphics "
+                      "capture.", __FUNCTION__);
             raster_error = 1;
             return -1;
         }
@@ -875,7 +875,7 @@ int output_select_formfeed(unsigned int prnr)
         && (gfx_page_count == 0
             || gfx_page_ends[gfx_page_count - 1] < gfx_rows)
         && append_gfx_page_end() < 0) {
-        DEBUG_LOG("Cannot store graphics page boundary.");
+        DEBUG_LOG("%s: Cannot store graphics page boundary.", __FUNCTION__);
         raster_error = 1;
         return -1;
     }
@@ -1094,11 +1094,11 @@ int sysfile_load(const char *name, const char *subpath, uint8_t *dest,
         rom = mps803_standalone_rom;
         rom_size = sizeof(mps803_standalone_rom);
     } else {
-        DEBUG_LOG("No embedded ROM is available for '%s'.\n", name);
+        DEBUG_LOG("%s: No embedded ROM is available for '%s'.\n", __FUNCTION__, name);
         return -1;
     }
     if (rom_size < (size_t)minsize || rom_size > (size_t)maxsize) {
-        DEBUG_LOG("The embedded ROM '%s' has an invalid size.\n", name);
+        DEBUG_LOG("%s: The embedded ROM '%s' has an invalid size.\n", __FUNCTION__, name);
         return -1;
     }
     memcpy(dest, rom, rom_size);

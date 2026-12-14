@@ -420,7 +420,7 @@ void WD177x::UpdateCommandType2()
 					{
 						if (writeProtectAsserted)
 						{
-							DEBUG_LOG("WP\r\n");
+							DEBUG_LOG("%s: WP\r\n", __FUNCTION__);
 							statusRegister |= WRITE_PROTECT;
 							CommandComplete();
 						}
@@ -588,7 +588,7 @@ void WD177x::UpdateCommandType2()
 #if 0
 									for (int i = 0; i < sbo; ++i)
 									{
-										DEBUG_LOG("%d %02x\r\n", i, sb[i]);
+										DEBUG_LOG("%s: %d %02x\r\n", __FUNCTION__, i, sb[i]);
 									}
 #endif									
 									sbo = 0;
@@ -1209,7 +1209,7 @@ void WD177x::Write(unsigned int address, unsigned char value)
 			if ((statusRegister & BUSY) && ((value >> 4) != FORCE_INTERRUPT))
 			{
 				// Refused: the running command keeps its own command bits.
-				DEBUG_LOG("Command rejected BUSY\n");
+				DEBUG_LOG("%s: Command rejected BUSY\n", __FUNCTION__);
 				break;
 			}
 
@@ -1224,7 +1224,7 @@ void WD177x::Write(unsigned int address, unsigned char value)
 
 			if ((statusRegister & BUSY) && (command != FORCE_INTERRUPT))
 			{
-				DEBUG_LOG("Command rejected BUSY\n");
+				DEBUG_LOG("%s: Command rejected BUSY\n", __FUNCTION__);
 			}
 			else
 			{
@@ -1447,7 +1447,7 @@ void WD177x::Write(unsigned int address, unsigned char value)
 					case READ_TRACK:
 						// This command dumps a raw track, including gaps, ID fields, and data, into the Data Register.
 
-						DEBUG_LOG("READ_TRACK\r\n");
+						DEBUG_LOG("%s: READ_TRACK\r\n", __FUNCTION__);
 
 						commandType = 3;
 					break;
@@ -1465,7 +1465,7 @@ void WD177x::Write(unsigned int address, unsigned char value)
 						// $FE - ID Address Mark (clock pattern C7)
 						// $FB - Data Address Mark (clock pattern C7)
 						// $F8 - Deleted Data Address Mark (clock pattern C7)
-						DEBUG_LOG("WRITE_TRACK\r\n");
+						DEBUG_LOG("%s: WRITE_TRACK\r\n", __FUNCTION__);
 
 						commandType = 3;
 					break;

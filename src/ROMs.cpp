@@ -23,7 +23,7 @@
 void ROMs::ResetCurrentROMIndex()
 {
 	currentROMIndex = lastManualSelectedROMIndex;
-	DEBUG_LOG("Reset ROM back to %d %s\r\n", currentROMIndex, ROMNames[currentROMIndex]);
+	DEBUG_LOG("%s: Reset ROM back to %d %s\r\n", __FUNCTION__, currentROMIndex, ROMNames[currentROMIndex]);
 }
 
 void ROMs::SelectROM(const char* ROMName)
@@ -34,7 +34,7 @@ void ROMs::SelectROM(const char* ROMName)
 	{
 		if (/* ROMNames[index] && */strcasecmp(ROMNames[index], ROMName) == 0)
 		{
-			DEBUG_LOG("LST switching ROM %d %s\r\n", index, ROMNames[index]);
+			DEBUG_LOG("%s: LST switching ROM %d %s\r\n", __FUNCTION__, index, ROMNames[index]);
 
 			currentROMIndex = index;
 			break;

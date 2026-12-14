@@ -101,7 +101,7 @@ static int write_pwg_page_header(vice_helper_file_t *file,
     if (width == 0 || height == 0 || width > UINT32_MAX
         || height > UINT32_MAX || width > UINT32_MAX / 3
         || dpi_x == 0 || dpi_y == 0) {
-        DEBUG_LOG("Invalid Ultimate PWG page dimensions.");
+        DEBUG_LOG("%s: Invalid Ultimate PWG page dimensions.", __FUNCTION__);
         return -1;
     }
 
@@ -217,7 +217,7 @@ static int write_pwg_page(const uint8_t *bitmap, const uint8_t *palette)
         || out_height_64 == 0 || out_width_64 > UINT32_MAX
         || out_height_64 > UINT32_MAX
         || out_width_64 > UINT32_MAX / 3) {
-        DEBUG_LOG("Invalid Ultimate PWG page dimensions or source data.");
+        DEBUG_LOG("%s: Invalid Ultimate PWG page dimensions or source data.", __FUNCTION__);
         return -1;
     }
     output_width = (size_t)out_width_64;
@@ -250,7 +250,7 @@ static int write_pwg_page(const uint8_t *bitmap, const uint8_t *palette)
     if (content_width == 0 || content_height == 0
         || output_width > (SIZE_MAX - 1) / 4
         || output_width > SIZE_MAX / 3) {
-        DEBUG_LOG("Ultimate PWG content cannot fit on A4.");
+        DEBUG_LOG("%s: Ultimate PWG content cannot fit on A4.", __FUNCTION__);
         return -1;
     }
     row_size = output_width * 3;
@@ -258,20 +258,20 @@ static int write_pwg_page(const uint8_t *bitmap, const uint8_t *palette)
     row_data = malloc(row_size);
     compressed = malloc(compressed_capacity);
     if (row_data == NULL || compressed == NULL) {
-        DEBUG_LOG("Cannot allocate Ultimate PWG scanline buffers.");
+        DEBUG_LOG("%s: Cannot allocate Ultimate PWG scanline buffers.", __FUNCTION__);
         goto cleanup;
     }
     if (output.pwg_file == NULL) {
         output.pwg_file = vice_helper_file_open(output.pwg_path, "wb");
         if (output.pwg_file == NULL
             || write_bytes(output.pwg_file, "RaS2", 4) != 0) {
-            DEBUG_LOG("Cannot open Ultimate PWG output '%s'.",
+            DEBUG_LOG("%s: Cannot open Ultimate PWG output '%s'.", __FUNCTION__,
                       output.pwg_path);
             goto cleanup;
         }
     }
     if (ensure_pwg_page_capacity(output.pwg_page_count + 1) != 0) {
-        DEBUG_LOG("Cannot allocate Ultimate PWG page index.");
+        DEBUG_LOG("%s: Cannot allocate Ultimate PWG page index.", __FUNCTION__);
         goto cleanup;
     }
     output.pwg_page_offsets[output.pwg_page_count] =
@@ -279,7 +279,7 @@ static int write_pwg_page(const uint8_t *bitmap, const uint8_t *palette)
     if (output.pwg_page_offsets[output.pwg_page_count] < 0
         || write_pwg_page_header(output.pwg_file, output_width,
                                  output_height, dpi_x, dpi_y) != 0) {
-        DEBUG_LOG("Failed to write Ultimate PWG page header.");
+        DEBUG_LOG("%s: Failed to write Ultimate PWG page header.", __FUNCTION__);
         goto cleanup;
     }
 
@@ -306,7 +306,7 @@ static int write_pwg_page(const uint8_t *bitmap, const uint8_t *palette)
         }
         if (write_pwg_row(output.pwg_file, row_data, output_width,
                           compressed, compressed_capacity) != 0) {
-            DEBUG_LOG("Failed to write Ultimate PWG page data.");
+            DEBUG_LOG("%s: Failed to write Ultimate PWG page data.", __FUNCTION__);
             goto cleanup;
         }
     }
@@ -427,7 +427,7 @@ static int ensure_pdf_file(void)
     }
     output.file = vice_helper_file_open(output.path, "wb");
     if (output.file == NULL) {
-        DEBUG_LOG("Cannot open Ultimate PDF output '%s'.", output.path);
+        DEBUG_LOG("%s: Cannot open Ultimate PDF output '%s'.", __FUNCTION__, output.path);
         return -1;
     }
     if (vice_helper_file_write("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", 1, 15,
@@ -512,7 +512,7 @@ static int write_pdf_page(const uint8_t *png, size_t png_size)
     if (parse_png_page(png, png_size, &page) != 0
         || output.page_count > (UINT_MAX - 5) / 3
         || ensure_pdf_file() != 0) {
-        DEBUG_LOG("Invalid PNG page supplied to the Ultimate PDF writer.");
+        DEBUG_LOG("%s: Invalid PNG page supplied to the Ultimate PDF writer.", __FUNCTION__);
         return -1;
     }
     page_object = 3 + (unsigned int)output.page_count * 3;
@@ -677,7 +677,7 @@ int ultimate_output_page(const char *filename, const uint8_t *png,
     if (output.pdf_mode) {
         if (write_pdf_page(png, png_size) != 0) {
             output.failed = 1;
-            DEBUG_LOG("Failed to append a page to Ultimate PDF output.");
+            DEBUG_LOG("%s: Failed to append a page to Ultimate PDF output.", __FUNCTION__);
             return -1;
         }
         return 0;
@@ -689,7 +689,7 @@ int ultimate_output_page(const char *filename, const uint8_t *png,
     file = vice_helper_file_open(filename, "wb");
     if (file == NULL) {
         output.failed = 1;
-        DEBUG_LOG("Cannot open Ultimate PNG output '%s'.", filename);
+        DEBUG_LOG("%s: Cannot open Ultimate PNG output '%s'.", __FUNCTION__, filename);
         return -1;
     }
     {
@@ -699,7 +699,7 @@ int ultimate_output_page(const char *filename, const uint8_t *png,
 
         if (write_error || close_error) {
             output.failed = 1;
-            DEBUG_LOG("Failed writing Ultimate PNG output '%s'.", filename);
+            DEBUG_LOG("%s: Failed writing Ultimate PNG output '%s'.", __FUNCTION__, filename);
             return -1;
         }
     }
@@ -717,16 +717,16 @@ int ultimate_output_finish(void)
 
     if (finish_pwg_output() != 0) {
         result = -1;
-        DEBUG_LOG("Failed to finalize Ultimate PWG output.");
+        DEBUG_LOG("%s: Failed to finalize Ultimate PWG output.", __FUNCTION__);
     }
     if (output.pdf_mode && write_pdf_trailer() != 0) {
         result = -1;
-        DEBUG_LOG("Failed to finalize Ultimate PDF output.");
+        DEBUG_LOG("%s: Failed to finalize Ultimate PDF output.", __FUNCTION__);
     }
     if (output.file != NULL
         && vice_helper_file_close(output.file) != 0) {
         result = -1;
-        DEBUG_LOG("Failed to close Ultimate PDF output.");
+        DEBUG_LOG("%s: Failed to close Ultimate PDF output.", __FUNCTION__);
     }
     free(output.path);
     free(output.pwg_path);

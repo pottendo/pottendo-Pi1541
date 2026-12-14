@@ -618,7 +618,7 @@ static bool D81DiskInfo(unsigned char *img_buf, list<string> *dir)
 	if (get_sector(img_buf, 40, 0, buffer))
 	{
 		if ((buffer[0] != 40) || (buffer[1] != 3) || (buffer[2] != 'D'))
-			DEBUG_LOG("D81 header warning: %d/%d", buffer[0], buffer[1]);
+			DEBUG_LOG("%s: D81 header warning: %d/%d", __FUNCTION__, buffer[0], buffer[1]);
 		memcpy(name, &buffer[4], 16);
 		snprintf(linebuffer, 32, "0 \"%s\" %c%c%c%c%c", name, buffer[0x16], buffer[0x17], buffer[0x18], buffer[0x19], buffer[0x1a]);
 		dir_line += std::string(linebuffer);	
@@ -1818,7 +1818,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			extract_field("filename=\"", pPartHeader, filename, extension);
 			if (kernelname != string(filename))
 			{
-				DEBUG_LOG("upload filename mismatch: %s != %s", kernelname.c_str(), filename);
+				DEBUG_LOG("%s: upload filename mismatch: %s != %s", __FUNCTION__, kernelname.c_str(), filename);
 				msg = string("Filename mismatch: <i>" + kernelname + "</i> != <i>" + string(filename) + "</i>, refusing to upload!");
 			}
 			else

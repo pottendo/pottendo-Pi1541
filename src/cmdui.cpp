@@ -657,7 +657,7 @@ static void ToggleWriteProtect(bool is1581)
 			return;
 		image->SetReadOnly(!image->GetReadOnly());
 		pi1581.wd177x.SetWriteProtect(image->GetReadOnly());
-		DEBUG_LOG("WP %d\r\n", (int)image->GetReadOnly());
+		DEBUG_LOG("%s: WP %d\r\n", __FUNCTION__, (int)image->GetReadOnly());
 #endif
 	}
 	else
@@ -676,7 +676,7 @@ static void ToggleWriteProtect(bool is1581)
 		image->SetReadOnly(!image->GetReadOnly());
 		// D2 VIA PB4 is the write protect sensor, low = protected.
 		via2.GetPortB()->SetInput(0x10, !image->GetReadOnly());
-		DEBUG_LOG("WP %d\r\n", (int)image->GetReadOnly());
+		DEBUG_LOG("%s: WP %d\r\n", __FUNCTION__, (int)image->GetReadOnly());
 	}
 }
 

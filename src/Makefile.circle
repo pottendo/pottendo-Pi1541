@@ -41,7 +41,7 @@ INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) \
 
 printerdrv/ultimate-mps-%.o: printerdrv/ultimate/mps_%.cc
 	@echo "  CPP  $@"
-	@$(CPP) $(CPPFLAGS) -Wno-sign-compare $(INCLUDE) -DNOT_ULTIMATE \
+	@$(CPP) $(CPPFLAGS) -Wno-sign-compare -Wno-switch $(INCLUDE) -DNOT_ULTIMATE \
 		-DPI1541_PRINTER_ADAPTER -c -o $@ $<
 
 printerdrv/ultimate-mps-helper.o: printerdrv/ultimate-mps-helper.cc

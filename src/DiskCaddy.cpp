@@ -233,7 +233,7 @@ bool DiskCaddy::Insert(const FILINFO* fileInfo, bool readOnly)
 		}
 		if (success)
 		{
-			DEBUG_LOG("Mounted into caddy %s - %d\r\n", fileInfo->fname, bytesRead);
+			DEBUG_LOG("%s: Mounted into caddy %s - %d\r\n", __FUNCTION__, fileInfo->fname, bytesRead);
 		}
 	}
 	else

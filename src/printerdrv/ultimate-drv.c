@@ -79,7 +79,7 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
     int arg;
 
     if (attributes == NULL) {
-        DEBUG_LOG("Ultimate printer attributes are required.");
+        DEBUG_LOG("%s: Ultimate printer attributes are required.", __FUNCTION__);
         return EXIT_FAILURE;
     }
 
@@ -96,7 +96,7 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
             if (argv[arg][0] < '0' || argv[arg][0] > '9'
                 || *end != '\0' || errno == ERANGE
                 || parsed_secondary > 15) {
-                DEBUG_LOG("Invalid Ultimate printer secondary address '%s'.",
+                DEBUG_LOG("%s: Invalid Ultimate printer secondary address '%s'.", __FUNCTION__,
                           argv[arg]);
                 return EXIT_FAILURE;
             }
@@ -113,25 +113,25 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
             } else if (strcmp(name, "ibmgp") == 0) {
                 model = ULTIMATE_MODEL_IBM_GRAPHICS;
             } else {
-                DEBUG_LOG("Invalid Ultimate printer model '%s'.", name);
+                DEBUG_LOG("%s: Invalid Ultimate printer model '%s'.", __FUNCTION__, name);
                 return EXIT_FAILURE;
             }
         } else if (strcmp(argv[arg], "--pwg") == 0
                    && arg + 1 < argc) {
             pwg_path = argv[++arg];
         } else {
-            DEBUG_LOG("Usage: ultimate-drv --png|--pdf path --secaddr 0-15 "
-                      "--model cbm|epsonfx80|ibmpp|ibmgp [--pwg path]");
+            DEBUG_LOG("%s: Usage: ultimate-drv --png|--pdf path --secaddr 0-15 "
+                      "--model cbm|epsonfx80|ibmpp|ibmgp [--pwg path]", __FUNCTION__);
             return EXIT_FAILURE;
         }
     }
 
     if (path == NULL || path[0] == '\0') {
-        DEBUG_LOG("Ultimate printer output path is required.");
+        DEBUG_LOG("%s: Ultimate printer output path is required.", __FUNCTION__);
         return EXIT_FAILURE;
     }
     if (pwg_path != NULL && (pwg_path[0] == '\0' || !pdf)) {
-        DEBUG_LOG("Ultimate PWG output requires a nonempty path and PDF mode.");
+        DEBUG_LOG("%s: Ultimate PWG output requires a nonempty path and PDF mode.", __FUNCTION__);
         return EXIT_FAILURE;
     }
     if (session_active) {
@@ -141,8 +141,8 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
             || (pwg_path != NULL
                 && strcmp(pwg_path, session_pwg_path) != 0)
             || !same_attributes(attributes, &session_attributes)) {
-            DEBUG_LOG("Ultimate printer settings changed before finishing "
-                      "the current output.");
+            DEBUG_LOG("%s: Ultimate printer settings changed before finishing "
+                      "the current output.", __FUNCTION__);
             return EXIT_FAILURE;
         }
     } else {
@@ -152,7 +152,7 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
         }
         if (session_path == NULL
             || (pwg_path != NULL && session_pwg_path == NULL)) {
-            DEBUG_LOG("Cannot retain Ultimate printer output path.");
+            DEBUG_LOG("%s: Cannot retain Ultimate printer output path.", __FUNCTION__);
             free(session_path);
             free(session_pwg_path);
             session_path = NULL;
@@ -173,12 +173,12 @@ int ultimatepr_main(int argc, char **argv, PrinterAttr *attributes)
     }
 
     if (bufferlen != 0 && prBuffer4vicedrv == NULL) {
-        DEBUG_LOG("Ultimate printer received a nonempty null input buffer.");
+        DEBUG_LOG("%s: Ultimate printer received a nonempty null input buffer.", __FUNCTION__);
         return EXIT_FAILURE;
     }
     if (ultimate_mps_feed(prBuffer4vicedrv, bufferlen,
                           secondary_address) != 0) {
-        DEBUG_LOG("Ultimate MPS printer failed while processing input.");
+        DEBUG_LOG("%s: Ultimate MPS printer failed while processing input.", __FUNCTION__);
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;

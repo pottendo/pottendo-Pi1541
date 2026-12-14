@@ -204,7 +204,7 @@ void Error(u8 errorCode, u8 track = 0, u8 sector = 0)
 			msg = "FILE EXISTS";
 		break;
 		default:
-			DEBUG_LOG("EC=%d?\r\n", errorCode);
+			DEBUG_LOG("%s: EC=%d?\r\n", __FUNCTION__, errorCode);
 		break;
 	}
 	snprintf(ErrorMessage, sizeof(ErrorMessage)-1, "%02d,%s,%02d,%02d\r", errorCode, msg, track, sector);
@@ -1330,13 +1330,13 @@ void IEC_Commands::CD(int partition, char* filename)
 									else
 									{
 										f_chdir(cwd);
-										DEBUG_LOG("A fail\r\n");
+										DEBUG_LOG("%s: A fail\r\n", __FUNCTION__);
 										Error(ERROR_62_FILE_NOT_FOUND);
 									}
 								}
 								else
 								{
-									DEBUG_LOG("A attemting changing dir %s\r\n", filInfo.fname);
+									DEBUG_LOG("%s: A attemting changing dir %s\r\n", __FUNCTION__, filInfo.fname);
 									if (f_chdir(filInfo.fname) != FR_OK)
 									{
 										Error(ERROR_62_FILE_NOT_FOUND);
@@ -1350,7 +1350,7 @@ void IEC_Commands::CD(int partition, char* filename)
 							}
 							else
 							{
-								DEBUG_LOG("!!!2\r\n");
+								DEBUG_LOG("%s: !!!2\r\n", __FUNCTION__);
 								Error(ERROR_62_FILE_NOT_FOUND);
 								f_chdir(cwd);
 							}
@@ -1375,13 +1375,12 @@ void IEC_Commands::CD(int partition, char* filename)
 					//DEBUG_LOG("C attemting changing dir %s\r\n", filInfo.fname);
 					if (DiskImage::IsDiskImageExtention(filInfo.fname))
 					{
-						DEBUG_LOG("disk image\r\n");
 						if (f_stat(filInfo.fname, &filInfoSelectedImage) == FR_OK)
 							strcpy((char*)selectedImageName, filInfo.fname);
 						else
 						{
 							//DEBUG_LOG("No image\r\n");
-							DEBUG_LOG("!!!3\r\n");
+							DEBUG_LOG("%s: !!!3\r\n", __FUNCTION__);
 							Error(ERROR_62_FILE_NOT_FOUND);
 						}
 					}
@@ -1389,7 +1388,7 @@ void IEC_Commands::CD(int partition, char* filename)
 					{
 						if (f_chdir(filInfo.fname) != FR_OK)
 						{
-							DEBUG_LOG("No such folder\r\n");
+							DEBUG_LOG("%s: No such folder\r\n", __FUNCTION__);
 							Error(ERROR_62_FILE_NOT_FOUND);
 						}
 						else
@@ -1462,14 +1461,14 @@ void IEC_Commands::RMDir(void)
 		{
 			if (filInfo.fname[0] != 0 && IsDirectory(filInfo))
 			{
-				DEBUG_LOG("rmdir %s\r\n", filInfo.fname);
+				DEBUG_LOG("%s: rmdir %s\r\n", __FUNCTION__, filInfo.fname);
 				f_unlink(filInfo.fname);
 				updateAction = REFRESH;
 			}
 		}
 		else
 		{
-			DEBUG_LOG("!!!5\r\n");
+			DEBUG_LOG("%s: !!!5\r\n", __FUNCTION__);
 			Error(ERROR_62_FILE_NOT_FOUND);
 		}
 	}
@@ -1575,7 +1574,7 @@ void IEC_Commands::Copy(void)
 						}
 						else
 						{
-							DEBUG_LOG("Copy file exists\r\n");
+							DEBUG_LOG("%s: Copy file exists\r\n", __FUNCTION__);
 							Error(ERROR_63_FILE_EXISTS);
 						}
 					}
@@ -1583,7 +1582,7 @@ void IEC_Commands::Copy(void)
 				else
 				{
 					// If you want to copy the entire folder then implement that here.
-					DEBUG_LOG("!!!6\r\n");
+					DEBUG_LOG("%s: !!!6\r\n", __FUNCTION__);
 					Error(ERROR_62_FILE_NOT_FOUND);
 				}
 			}
@@ -1695,14 +1694,14 @@ void IEC_Commands::Memory(void)
 			switch (code)
 			{
 				case 'R':
-					DEBUG_LOG("M-R %04x %d\r\n", address, bytes);
+					DEBUG_LOG("%s: M-R %04x %d\r\n", __FUNCTION__, address, bytes);
 				break;
 				case 'W':
-					DEBUG_LOG("M-W %04x %d\r\n", address, bytes);
+					DEBUG_LOG("%s: M-W %04x %d\r\n", __FUNCTION__, address, bytes);
 				break;
 				case 'E':
 					// Memory execute impossible at this level of emulation!
-					DEBUG_LOG("M-E %04x\r\n", address);
+					DEBUG_LOG("%s: M-E %04x\r\n", __FUNCTION__, address);
 				break;
 			}
 		}
@@ -1719,7 +1718,7 @@ void IEC_Commands::New(void)
 	char filenameNew[256];
 	char ID[256];
 
-	DEBUG_LOG("NEW\r\n");
+	DEBUG_LOG("%s: NEW\r\n", __FUNCTION__);
 
 	if (ParseFilenames((char*)channel.buffer, filenameNew, ID))
 	{
@@ -1770,7 +1769,7 @@ void IEC_Commands::Rename(void)
 		}
 		else
 		{
-			DEBUG_LOG("!!!7\r\n");
+			DEBUG_LOG("%s: !!!7\r\n", __FUNCTION__);
 			Error(ERROR_62_FILE_NOT_FOUND);
 		}
 
@@ -1796,7 +1795,7 @@ void IEC_Commands::Rename(void)
 	}
 	else
 	{
-		DEBUG_LOG("Rename error ERROR_30_SYNTAX_ERROR\r\n");
+		DEBUG_LOG("%s: Rename error ERROR_30_SYNTAX_ERROR\r\n", __FUNCTION__);
 		Error(ERROR_30_SYNTAX_ERROR);
 	}
 }
@@ -1826,7 +1825,7 @@ void IEC_Commands::Scratch(void)
 		{
 			if (filInfo.fname[0] != 0 && !IsDirectory(filInfo))
 			{
-				DEBUG_LOG("Scratching %s\r\n", filInfo.fname);
+				DEBUG_LOG("%s: Scratching %s\r\n", __FUNCTION__, filInfo.fname);
 				f_unlink(filInfo.fname);
 			}
 			res = f_findnext(&dir, &filInfo);
@@ -1895,7 +1894,7 @@ void IEC_Commands::User(void)
 			{
 				SetDeviceId(channel.buffer[3]);
 				updateAction = DEVICEID_CHANGED;
-				DEBUG_LOG("Changed deviceID to %d\r\n", channel.buffer[3]);
+				DEBUG_LOG("%s: Changed deviceID to %d\r\n", __FUNCTION__, channel.buffer[3]);
 			}
 			else
 			{
@@ -2518,7 +2517,7 @@ void IEC_Commands::LoadDirectory(bool is_jiffy)
 		{
 			if (skip != 0)
 			{
-				DEBUG_LOG("LoadDirectory: channel %u offset %u exceeds listing length %u",
+				DEBUG_LOG("%s: LoadDirectory: channel %u offset %u exceeds listing length %u", __FUNCTION__,
 					secondaryAddress, channel.bytesSent, channel.bytesSent - skip);
 				return true;
 			}
@@ -2820,13 +2819,13 @@ void IEC_Commands::OpenFile()
 				}
 				else
 				{
-					DEBUG_LOG("!!!9\r\n");
+					DEBUG_LOG("%s: !!!9\r\n", __FUNCTION__);
 					Error(ERROR_62_FILE_NOT_FOUND);
 				}
 
 				if (!found)
 				{
-					DEBUG_LOG("Can't find %s", filename);
+					DEBUG_LOG("%s: Can't find %s", __FUNCTION__, filename);
 					Error(ERROR_62_FILE_NOT_FOUND);
 				}
 			}
@@ -2917,7 +2916,7 @@ int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned 
 			res = f_open(&fp, filenameNew, FA_CREATE_NEW | FA_WRITE);
 			if (res != FR_OK)
 			{
-				DEBUG_LOG("Failed to create D71 '%s' (%d)", filenameNew, res);
+				DEBUG_LOG("%s: Failed to create D71 '%s' (%d)", __FUNCTION__, filenameNew, res);
 				return ERROR_25_WRITE_ERROR;
 			}
 			UINT written = 0;
@@ -2927,11 +2926,11 @@ int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned 
 			SetACTLed(false);
 			if (res != FR_OK || written != length || closeResult != FR_OK)
 			{
-				DEBUG_LOG("Failed to write D71 '%s' (%d, %u/%u, close %d)",
+				DEBUG_LOG("%s: Failed to write D71 '%s' (%d, %u/%u, close %d)", __FUNCTION__,
 					filenameNew, res, written, length, closeResult);
 				FRESULT unlinkResult = f_unlink(filenameNew);
 				if (unlinkResult != FR_OK)
-					DEBUG_LOG("Failed to remove incomplete D71 '%s' (%d)", filenameNew, unlinkResult);
+					DEBUG_LOG("%s: Failed to remove incomplete D71 '%s' (%d)", __FUNCTION__, filenameNew, unlinkResult);
 				return ERROR_25_WRITE_ERROR;
 			}
 		}
@@ -2983,6 +2982,6 @@ int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned 
 
 void IEC_Commands::MountFailed()
 {
-	DEBUG_LOG("!!!10\r\n");
+	DEBUG_LOG("%s: !!!10\r\n", __FUNCTION__);
 	Error(ERROR_62_FILE_NOT_FOUND);
 }
