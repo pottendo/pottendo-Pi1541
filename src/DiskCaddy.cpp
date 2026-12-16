@@ -21,6 +21,17 @@
 #include "defs.h"
 #include "DiskCaddy.h"
 #include "debug.h"
+#include <stdio.h>
+
+#if defined(DIAGSWAP_LOG)
+// Steps of saving a changed image in swap-diag.txt, to find where a save hangs.
+extern char swapLog[8192];
+extern int swapLogLen;
+void SwapLogWrite(void);
+#define SAVELOG(...) do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); SwapLogWrite(); } while (0)
+#else
+#define SAVELOG(...)
+#endif
 #if !defined(__CIRCLE__)
 #if defined(__PICO2__) || defined(ESP32)
 #include "ff.h"
@@ -33,7 +44,15 @@ extern "C"
 }
 #endif
 
-extern u8 deviceID;
+extern u8 globalDeviceID;
+
+#if !defined (CMDHD_SUPPORT)
+bool lcdDriveFrontDirty = false; // just a dummy to make the linker happy
+#else
+// Set after the caddy list has been drawn on the LCD, so the drive front
+// is drawn again over it (main.cpp).
+extern volatile bool lcdDriveFrontDirty;
+#endif
 
 static const u32 screenPosXCaddySelections = 240;
 static const u32 screenPosYCaddySelections = 280;
@@ -89,7 +108,9 @@ bool DiskCaddy::Empty()
 			}
 #endif
 		}
+		SAVELOG("  disk %d: %s, dirty %d, closing\r\n", index, disks[index]->GetName(), (int)disks[index]->IsDirty());
 		disks[index]->Close();
+		SAVELOG("  disk %d closed\r\n", index);
 		delete disks[index];
 	}
 
@@ -195,6 +216,9 @@ bool DiskCaddy::Insert(const FILINFO* fileInfo, bool readOnly)
 				break;
 #endif				
 			case DiskImage::D71:
+#if defined(PI1571SUPPORT)
+			case DiskImage::IMD:
+#endif
 				success = InsertD71(fileInfo, (unsigned char*)DiskImage::readBuffer, bytesRead, readOnly);
 				break;
 			case DiskImage::T64:
@@ -301,7 +325,14 @@ bool DiskCaddy::InsertD81(const FILINFO* fileInfo, unsigned char* diskImageData,
 bool DiskCaddy::InsertD71(const FILINFO* fileInfo, unsigned char* diskImageData, unsigned size, bool readOnly)
 {
 	DiskImage* diskImage = new DiskImage();
-	if (diskImage->OpenD71(fileInfo, diskImageData, size))
+#if defined(PI1571SUPPORT)
+	bool opened = DiskImage::IsDiskImageIMDExtention(fileInfo->fname)
+		? diskImage->OpenIMD(fileInfo, diskImageData, size)
+		: diskImage->OpenD71(fileInfo, diskImageData, size);
+#else
+	bool opened = diskImage->OpenD71(fileInfo, diskImageData, size);
+#endif
+	if (opened)
 	{
 		diskImage->SetReadOnly(readOnly);
 		disks.push_back(diskImage);
@@ -416,12 +447,16 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 		y = 0;
 
 		snprintf(buffer, 256, "D%02d D%d/%d %c %s"
-			, deviceID
+			, globalDeviceID
 			, index + 1
 			, numberOfImages
 			, GetImage(index)->GetReadOnly() ? 'R' : ' '
 #if defined(PI1581SUPPORT)			
+#if defined(PI1571SUPPORT)
+			, roms ? (image->IsD81() ? roms->ROMName1581 : (image->IsD71() || image->IsMFM()) ? roms->ROMName1571 : roms->GetSelectedROMName()) : ""
+#else
 			, roms ? (image->IsD81() ? roms->ROMName1581 : roms->GetSelectedROMName()) : ""
+#endif
 #else
 			, roms ? roms->GetSelectedROMName() : ""
 #endif
@@ -465,16 +500,17 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 			y += screenLCD->GetFontHeight();
 		}
 		screenLCD->SwapBuffers();
+		lcdDriveFrontDirty = true;
 	}
 #endif
 }
 
-bool DiskCaddy::Update()
+bool DiskCaddy::Update(bool force)
 {
 	u32 y;
 	u32 x;
 	u32 caddyIndex = GetSelectedIndex();
-	if (caddyIndex != oldCaddyIndex)
+	if ((caddyIndex != oldCaddyIndex) || force)
 	{
 #if not defined(EXPERIMENTALZERO)
 		if (screen)

@@ -483,6 +483,15 @@ void CKernel::display_networkstat(void)
 {
 	char buf[256];
 	snprintf(buf, 255, "Network %s\n%s", (net_run ? "on" : "off"), (const char *)IPString);
+	// DisplayMessage clears the whole LCD. While a drive is being emulated
+	// only its status line is ever redrawn, so the message stayed until the
+	// image was left and chosen again. Only show it in the browser then.
+	extern EmulatingMode emulating;	// declared like this further down too
+	if (options.GetCMDUI() && (emulating != IEC_COMMANDS))
+	{
+		log("%s", buf);
+		return;
+	}
 	DisplayMessage(0, 24, true, buf, 0xffffffff, 0);
 }
 
@@ -779,11 +788,13 @@ void CKernel::lcd_showheadless(void)
 	extern EmulatingMode emulating;
 	extern void UpdateLCDLamps(void);
 	extern void UpdateLCD(const char *track, unsigned temp);
-
-	if (emulating == EMULATING_CMDHD)
+	extern void lcd_show_drive(bool &refreshLCDStatusDisplay);
+	bool d = false;
+	if ((emulating == EMULATING_CMDHD) ||
+		(options.GetCMDUI() && ((emulating == EMULATING_1541) || (emulating == EMULATING_1571) || (emulating == EMULATING_1581))))
 	{
-
 		UpdateLCDLamps();
+		lcd_show_drive(d);
 		UpdateLCD(nullptr, temp / 1000);
 		return;
 	}
@@ -876,7 +887,7 @@ void Pi1541Cores::IPIHandler(unsigned nCore, unsigned nIPI)
 
 void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 {
-	unsigned int run_net = 0;
+	volatile unsigned int run_net = 0;
 	unsigned long wakes_net = 0;
 	unsigned long wakes_prn = 0;
 	switch (core) {
@@ -934,6 +945,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 		}
 		else
 			core3activated = 1;
+
 		logger.finished_booting("other emulator (printer) core");
 		do {
 			// Core 3 waits here until activated.

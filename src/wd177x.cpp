@@ -65,6 +65,7 @@ WD177x::WD177x()
 void WD177x::Reset()
 {
 	inactiveRotationCount = 0;
+	sectorLength = 512;
 
 	externalMotorAsserted = false;
 	writeProtectAsserted = false;
@@ -276,6 +277,14 @@ void WD177x::UpdateCommandType2()
 					}
 				break;
 				case 3:
+					// 1571: no ID field within 5 revolutions (no MFM disk, wrong track):
+					// Record Not Found, as the WD1770 does, instead of waiting forever.
+					if (exactWrite && CheckForSeekError())
+					{
+						statusRegister |= SEEK_ERROR;
+						CommandComplete();
+						break;
+					}
 				{
 					// When an ID field is encountered that has the correct track number, correct sector number, and correct CRC, the data field is presented to the computer.
 					// The Data Address Mark of the data field is found with 30 bytes in single density and 43 bytes in double density of the last ID field CRC byte.
@@ -327,9 +336,13 @@ void WD177x::UpdateCommandType2()
 							break;
 							case WAIT_FOR_SECTOR:
 								if (byteRead == sectorRegister)
-									readAddressState = SEARCHING_FOR_NEXT_DATAID;
+									readAddressState = WAIT_FOR_LENGTH_CODE;
 								else
 									readAddressState = SEARCHING_FOR_NEXT_ID;
+							break;
+							case WAIT_FOR_LENGTH_CODE:
+								sectorLength = 128u << (byteRead & 3);
+								readAddressState = SEARCHING_FOR_NEXT_DATAID;
 							break;
 							case SEARCHING_FOR_NEXT_DATAID:
 								if (!syncByte)
@@ -349,7 +362,7 @@ void WD177x::UpdateCommandType2()
 							case READING_SECTOR:
 								SetDataRegister(byteRead);
 								sectorByteIndex++;
-								if (sectorByteIndex == D81_SECTOR_LENGTH)
+								if (sectorByteIndex == sectorLength)
 								{
 									if (commandValue & COMMANDBIT_M)
 									{
@@ -392,7 +405,11 @@ void WD177x::UpdateCommandType2()
 						commandStage++;
 					break;
 				case 2:	// Wait for disk to spin up
-					statusRegister = BUSY;
+					// Write Sector asks for its first byte at once (DRQ): keep that
+					// request, or a CPU that is a little late waits until the data
+					// field and the sector is written one byte shifted (a stale byte
+					// first, the last byte lost).
+					statusRegister = BUSY | (exactWrite ? (statusRegister & INDEX_DATAREQUEST) : 0);
 					lastByteWasASync = false;
 
 					if (settleCycleDelay)
@@ -415,6 +432,14 @@ void WD177x::UpdateCommandType2()
 					}
 				break;
 				case 3:
+					// 1571: no ID field within 5 revolutions (no MFM disk, wrong track):
+					// Record Not Found, as the WD1770 does, instead of waiting forever.
+					if (exactWrite && CheckForSeekError())
+					{
+						statusRegister |= SEEK_ERROR;
+						CommandComplete();
+						break;
+					}
 				{
 					unsigned char byteRead;
 					bool syncByte;
@@ -456,9 +481,13 @@ void WD177x::UpdateCommandType2()
 							break;
 							case WAIT_FOR_SECTOR:
 								if (byteRead == sectorRegister)
-									readAddressState = SEARCHING_FOR_NEXT_DATAID;
+									readAddressState = WAIT_FOR_LENGTH_CODE;
 								else
 									readAddressState = SEARCHING_FOR_NEXT_ID;
+							break;
+							case WAIT_FOR_LENGTH_CODE:
+								sectorLength = 128u << (byteRead & 3);
+								readAddressState = SEARCHING_FOR_NEXT_DATAID;
 							break;
 							case SEARCHING_FOR_NEXT_DATAID:
 								if (!syncByte)
@@ -473,7 +502,9 @@ void WD177x::UpdateCommandType2()
 										if (diskImage)
 											diskImage->SetD81Byte(currentTrack, currentSide, headDataOffset, dataAddressMark);
 
-										GetDataRegister();
+										// The first data byte goes to the shift register
+										// and DRQ asks for the next one.
+										shiftByte = GetDataRegister();
 
 										sectorByteIndex = 0;
 										readAddressState = WRITING_SECTOR;
@@ -487,7 +518,26 @@ void WD177x::UpdateCommandType2()
 							break;
 							case WRITING_SECTOR:
 							{
-								unsigned char data = GetDataRegister();
+								unsigned char data;
+								if (exactWrite)
+								{
+									// The byte loaded before is written; the next one
+									// is fetched (sectorLength DRQs in all, the first at the start).
+									data = shiftByte;
+									if (sectorByteIndex + 2 < sectorLength)
+										shiftByte = GetDataRegister();
+									else if (sectorByteIndex + 1 < sectorLength)
+									{
+										// The last byte: take it, but ask for no more, or a
+										// DRQ stays pending after the command (a verify
+										// read straight after then takes a stale byte).
+										if (statusRegister & INDEX_DATAREQUEST)
+											statusRegister |= TRACKZERO_LOSTDATA;
+										shiftByte = dataRegister;
+									}
+								}
+								else
+									data = GetDataRegister();	// as the 1581 emulation always did
 								if (sectorByteIndex == 0)
 								{
 									crc = 0xffff;
@@ -498,14 +548,14 @@ void WD177x::UpdateCommandType2()
 								}
 								DiskImage::CRC(crc, data);
 
-								sb[sbo++] = data;
+								if (sbo < (int)sizeof(sb)) sb[sbo++] = data;
 
 								//DEBUG_LOG("%d %02x\r\n", sectorByteIndex, data);
 								if (diskImage)
 									diskImage->SetD81Byte(currentTrack, currentSide, headDataOffset, data);
 
 								sectorByteIndex++;
-								if (sectorByteIndex == D81_SECTOR_LENGTH)
+								if (sectorByteIndex == sectorLength)
 								{
 									readAddressState = WAIT_FOR_CRC1;
 								}
@@ -588,10 +638,19 @@ void WD177x::UpdateCommandType3()
 					else
 					{
 						readAddressState = SEARCHING_FOR_NEXT_ID;
+						rotationCountForSeekError = 0;
 						commandStage++;
 					}
 				break;
 				case 3:
+					// 1571: no ID field within 5 revolutions (no MFM disk, wrong track):
+					// Record Not Found, as the WD1770 does, instead of waiting forever.
+					if (exactWrite && CheckForSeekError())
+					{
+						statusRegister |= SEEK_ERROR;
+						CommandComplete();
+						break;
+					}
 				{
 					unsigned char byteRead;
 
@@ -762,8 +821,73 @@ void WD177x::UpdateCommandType3()
 
 					// Disks are formatted in IBM 3 ? 40 or System 34 formats with sector lengths of 128. 256, 512, or 1024 bytes.
 
-					CommandComplete();
+					statusRegister |= INDEX_DATAREQUEST;	// DRQ at once: the first byte
+					wtCrcPending = false;
+					wtLastF5 = false;
+					wtStarted = false;
+					commandStage++;
 				}
+				break;
+				case 4:
+				{
+					// One revolution, from index to index: each byte from the CPU
+					// goes on the track (F5: A1 sync with the CRC preset, F6: C2,
+					// F7: the two CRC bytes).
+					unsigned char byteRead;
+					bool syncByte;
+					if (ReadByte(byteRead, syncByte) && diskImage)
+					{
+						if (headDataOffset == 0)
+						{
+							if (wtStarted)
+							{
+								CommandComplete();
+								break;
+							}
+							wtStarted = true;
+						}
+						if (!wtStarted)
+							break;
+						unsigned char out;
+						bool sync = false;
+						if (wtCrcPending)
+						{
+							out = (unsigned char)(crc & 0xff);
+							wtCrcPending = false;
+						}
+						else
+						{
+							bool lost = (statusRegister & INDEX_DATAREQUEST) != 0;
+							unsigned char v = GetDataRegister();	// DRQ for the next byte
+							if (lost)
+								v = 0;	// "a byte of zeroes is substituted"
+							if (v == 0xf5)
+							{
+								if (!wtLastF5)
+									crc = 0xffff;
+								DiskImage::CRC(crc, 0xa1);
+								out = 0xa1;
+								sync = true;
+							}
+							else if (v == 0xf6)
+								out = 0xc2;
+							else if (v == 0xf7)
+							{
+								out = (unsigned char)(crc >> 8);
+								wtCrcPending = true;
+							}
+							else
+							{
+								out = v;
+								DiskImage::CRC(crc, v);
+							}
+							wtLastF5 = v == 0xf5;
+						}
+						diskImage->SetD81Byte(currentTrack, currentSide, headDataOffset, out);
+						diskImage->SetD81SyncBit(currentTrack, currentSide, headDataOffset, sync);
+					}
+				}
+				break;
 			}
 		break;
 		default:
@@ -889,6 +1013,9 @@ void WD177x::Execute()
 	if (rotationCycle == CYCLES_8Mhz_PER_ROTATION)
 	{
 		rotationCycle = 0;
+		// Without a disk ReadByte() counts no revolutions: count them here.
+		if (!diskImage && (commandType == 2 || commandType == 3))
+			rotationCountForSeekError++;
 		if (commandType == 0)
 		{
 			// In a 1581 the 8520 drives the motor
@@ -914,6 +1041,16 @@ void WD177x::Execute()
 				if (delayTimer == 0)
 					statusRegister &= ~BUSY;
 			}
+			// After a type I command (or Force Interrupt) the status keeps
+			// showing the index pulse, once per revolution: the 1571 ROM
+			// waits for it to see that an MFM disk is turning.
+			if (exactWrite && statusTypeI)
+			{
+				if (!GetIPPin())
+					statusRegister |= INDEX_DATAREQUEST;
+				else
+					statusRegister &= ~INDEX_DATAREQUEST;
+			}
 		break;
 		case 1:
 			UpdateCommandType1();
@@ -928,6 +1065,60 @@ void WD177x::Execute()
 			UpdateCommandType4();
 		break;
 	}
+}
+
+// Eight ticks (one microsecond) at once. Idle (no command, no delay), only
+// the disk turns: move it on in one step instead of eight calls. That is most
+// of the time, also with a GCR disk, where the WD1770 has nothing to do.
+void WD177x::Execute8()
+{
+	if (commandType == 0 && delayTimer == 0)
+	{
+		rotationCycle += 8;
+		if (rotationCycle >= CYCLES_8Mhz_PER_ROTATION)
+		{
+			rotationCycle -= CYCLES_8Mhz_PER_ROTATION;
+			if (commandRegisterPrevious & 4) // I2
+				AssertIRQ();
+		}
+		if (exactWrite && statusTypeI)
+		{
+			if (!GetIPPin())
+				statusRegister |= INDEX_DATAREQUEST;
+			else
+				statusRegister &= ~INDEX_DATAREQUEST;
+		}
+		return;
+	}
+	// Reading or writing the track (sector/address/track commands, once the
+	// disk is turning): between two bytes a tick only counts the byte and
+	// rotation clocks (the seek error check gives the same answer as on the
+	// tick before). If no byte and no index falls in these 8 ticks, count
+	// them at once.
+	if (byteRotationCycle + 8 < CYCLES_8Mhz_PER_BYTE && rotationCycle + 8 < CYCLES_8Mhz_PER_ROTATION && IsStreaming())
+	{
+		rotationCycle += 8;
+		byteRotationCycle += 8;
+		return;
+	}
+	for (int i = 0; i < 8; ++i)
+		Execute();
+}
+
+// The command is in its byte-by-byte stage, where a tick does no more
+// than ReadByte() (and the 5-revolution check).
+bool WD177x::IsStreaming() const
+{
+	if (commandType == 2)
+		return (command == READ_SECTOR || command == WRITE_SECTOR) && commandStage == 3;
+	if (commandType == 3)
+	{
+		if (command == READ_ADDRESS)
+			return commandStage == 3;
+		if (command == READ_TRACK || command == WRITE_TRACK)
+			return commandStage == 4;
+	}
+	return false;
 }
 
 unsigned char WD177x::Read(unsigned int address)
@@ -1009,6 +1200,18 @@ void WD177x::Write(unsigned int address, unsigned char value)
 		{
 			// INTRQ is reset by either reading the Status Register or by loading the Command Register with a new command.
 			ReleaseIRQ();
+
+			// The 1571 ROM loads its verify Read Sector straight after the last
+			// byte of a Write Sector, while the 177x still writes that byte and
+			// the CRC. The real chip refuses it; the ROM then sees BUSY drop with
+			// no data, forces an interrupt and takes the status of the write.
+			// (Running the verify instead makes that ROM report error 7.)
+			if ((statusRegister & BUSY) && ((value >> 4) != FORCE_INTERRUPT))
+			{
+				// Refused: the running command keeps its own command bits.
+				DEBUG_LOG("Command rejected BUSY\n");
+				break;
+			}
 
 			command = value >> 4;
 			commandValue = value;
@@ -1303,6 +1506,7 @@ void WD177x::Write(unsigned int address, unsigned char value)
 						commandType = 4;
 					break;
 				}
+				statusTypeI = commandType == 1 || commandType == 4;
 			}
 		}
 		break;
@@ -1377,6 +1581,6 @@ unsigned char WD177x::GetDataRegister()
 void WD177x::Insert(DiskImage* diskImage)
 {
 	this->diskImage = diskImage;
-	writeProtectAsserted = diskImage->GetReadOnly();
+	writeProtectAsserted = diskImage ? diskImage->GetReadOnly() : false;
 }
 #endif

@@ -129,6 +129,8 @@ public:
 
 	void Reset();
 	void ConnectIRQ(Interrupt* irq) { this->irq = irq; }
+	// true while this CIA pulls its IRQ output low
+	inline bool IRQOutput() const { return (ICRData & IR_SET) != 0; }
 
 	inline IOPort* GetPortA() { return &portA; }
 	inline IOPort* GetPortB() { return &portB; }
@@ -144,6 +146,8 @@ public:
 	void SetPinCNT(bool value);
 	bool GetPinCNT() const { return CNTPin; }
 	void SetPinSP(bool value);
+	// Diagnostics: one line describing the serial port and timer A state.
+	int DiagDescribe(char* out, int len) const;
 	bool GetPinSP() const { return SPPin; }
 	void SetPinTOD(bool value);
 
@@ -287,6 +291,7 @@ public:
 	unsigned char serialPortRegister;
 	unsigned char serialShiftRegister;
 	unsigned serialBitsShiftedSoFar;
+	bool serialOutputPending;	// SDR written while a byte is still going out
 	bool serialShiftingEnabled;
 	//unsigned timerATimeOutCount;
 };

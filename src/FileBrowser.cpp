@@ -1269,6 +1269,7 @@ void FileBrowser::UpdateInputFolders()
 			// Cycle D08 -> D09 -> D10 -> D11 -> D08.
 			u8 nextDevice = (*deviceID >= 8 && *deviceID < 11) ? (*deviceID + 1) : 8;
 			GlobalSetDeviceID(nextDevice);
+			options.SetDeviceID(nextDevice);
 			ShowDeviceAndROM();
 		}
 		else if (ROMOrDevice == INPUT_FUNCTION_CYCLE_ROM)
@@ -1587,6 +1588,9 @@ bool FileBrowser::SelectLST(const char* filenameLST)
 				//DEBUG_LOG("LST token = %s\r\n", token);
 				diskType = DiskImage::GetDiskImageTypeViaExtention(token);
 				if (diskType == DiskImage::D64 || diskType == DiskImage::G64 || diskType == DiskImage::D71 || diskType == DiskImage::D81 ||
+#if defined(PI1571SUPPORT)
+					diskType == DiskImage::IMD ||
+#endif
 					diskType == DiskImage::NIB || diskType == DiskImage::NBZ || diskType == DiskImage::T64)
 				{
 					FileBrowser::BrowsableList::Entry* entry = folder.FindEntry(token);

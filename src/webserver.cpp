@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <list>
 #include "FileBrowser.h"
+#include "ImagePreview.h"
 #include "Petscii.h"
 #include "iec_commands.h"
 #include "logger.h"
@@ -117,6 +118,17 @@ static const u8 s_font[] =
 };
 
 static const char FromWebServer[] = "webserver";
+
+enum ContentStyle {
+	STYLE_C64,
+	STYLE_C128,
+	STYLE_CPM
+};
+static const char *s_ContentStyle[] = {
+	{ "background-color: #2844c4; color: #9fade9;"},
+	{ "background-color: #444444; color: #9ad284;"},
+	{ "background-color: #000000; color: #FFA800;"},
+};
 
 // needed to ensure that certain memory locations are allocated on the heap
 // Pi4 in combination with USB sticks needs that, as read() into BSS allocated buffers causes an assertion in the circle code
@@ -502,6 +514,8 @@ static bool write_image(string fn, char *extension, const u8 *pPartData, unsigne
 	if ((strcmp(extension, "d64") == 0) ||
 		(strcmp(extension, "g64") == 0) ||
 		(strcmp(extension, "d71") == 0) ||
+		(strcmp(extension, "imd") == 0) ||
+		(strcmp(extension, "IMD") == 0) ||
 		(strcmp(extension, "d81") == 0) ||
 		(strcmp(extension, "nib") == 0) ||
 		(strcmp(extension, "nbz") == 0) ||
@@ -829,7 +843,7 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
             double size_mib = (double)size_bytes / (1024.0 * 1024.0);
             snprintf(tbuf, 255, "%u %-16s %-10s %-5u %2.2f", 
 				partition_number, entry + 0x05, 
-			    partition_type(type), size_blocks, size_mib);
+			    partition_type(type), size_blocks * 2, size_mib);
 			dir.push_back(string(tbuf));
 #if 0
             DEBUG_LOG("%s:    start offset: 0x%08llX, "
@@ -1049,12 +1063,31 @@ static int read_dir(string name, list<string> &dir)
 	if (f_open(&fp, name.c_str(), FA_READ) != FR_OK)
 		return -1;
 	strncpy(fileinfo.fname, name.c_str(), 255);
-	UINT bytesRead;
+	fileinfo.fname[255] = '\0';
+	UINT bytesRead = 0;
 	SetACTLed(true);
 	memset(img_buf, 0xff, READBUFFER_SIZE);
-	f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
+	FRESULT readResult = f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
 	SetACTLed(false);
-	f_close(&fp);
+	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
+	bool complete = f_size(&fp) == bytesRead;
+	FRESULT closeResult = f_close(&fp);
+	if (readResult != FR_OK || closeResult != FR_OK ||
+		(!complete && (diskType == DiskImage::D71 || diskType == DiskImage::IMD)))
+	{
+		DEBUG_LOG("%s: failed to read complete image '%s'", __FUNCTION__, name.c_str());
+		return -1;
+	}
+
+	if (diskType == DiskImage::D71 || diskType == DiskImage::IMD)
+	{
+		bool ok = diskType == DiskImage::D71
+			? PreviewD71(img_buf, bytesRead, dir)
+			: PreviewIMD(img_buf, bytesRead, dir);
+		if (!ok)
+			DEBUG_LOG("%s: invalid image '%s'", __FUNCTION__, name.c_str());
+		return ok ? 1 : -1;
+	}
 
 	DiskImage* diskImage = new DiskImage();
 	if (!diskImage)
@@ -1063,7 +1096,6 @@ static int read_dir(string name, list<string> &dir)
 		return -1;
 	}
 
-	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
 	switch (diskType)
 	{
 		case DiskImage::D64:
@@ -1568,6 +1600,12 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				_m_IEC_Commands->SetNewDiskType(DiskImage::G64);
 				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
 			}
+			else if (endsWith(fullndir, ".d71") || endsWith(fullndir, ".D71"))
+			{
+				dt = "d71";
+				_m_IEC_Commands->SetNewDiskType(DiskImage::D71);
+				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
+			}
 			else if (endsWith(fullndir, ".d81") || endsWith(fullndir, ".D81"))
 			{
 				dt = "d81";
@@ -1847,6 +1885,26 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			else
 				msg = string("Failed to write <i>") + dfn + "</i><br />";
 		}
+		if (strncmp(pParams, "[SELUI]&", 8) == 0)
+		{
+			extern void UpdateLCD(const char *track, unsigned temp);
+			const char *ui = pParams + 8;
+			DEBUG_LOG("%s: UI selection requested, ui = '%s'", __FUNCTION__, ui);
+			if (strncmp(ui, "Pi1541", 6) == 0)
+				options.SetCMDUI(0);
+			else if (strncmp(ui, "CMD-UI", 6) == 0)
+				options.SetCMDUI(1);
+			msg += string("UI set to <i>") + ui + "</i><br />";
+			UpdateLCD(nullptr, 0);
+			diskCaddy.Update(true); // force update of LCD and webserver UI
+		}
+		else if (strncmp(pParams, "[SELID]&", 8) == 0)
+		{
+			const char *id = pParams + 8;
+			DEBUG_LOG("%s: ID selection requested, id = '%s'", __FUNCTION__, id);
+			options.SetDeviceID(atoi(id));
+			msg += string("Device ID set to <i>") + id + "</i><br />";
+		}
 		string options = "";
 		string config = "";
 		string dfn = "SD:/options.txt";
@@ -1959,6 +2017,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		getline(ss, fops, '&');
 		curr_path = urlDecode(curr_path);
 		type = urlDecode(type);
+		const char* cstyle = s_ContentStyle[STYLE_C64];
+
 		//DEBUG_LOG("type = %s / curr_path = %s", type.c_str(), curr_path.c_str());
 		if (type == "[CHMEDIUM]")
 		{
@@ -2120,10 +2180,11 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				}
 				else if (DiskImage::IsDiskImageExtention(mount_img))
 				{
-					if (read_dir(def_prefix + curr_path, dir) < 0)
+					bool previewFailed = read_dir(def_prefix + curr_path, dir) < 0;
+					if (previewFailed)
 					{
 						//DEBUG_LOG("%s: failed to image content of '%s'", __FUNCTION__, mount_img);
-						msg = "Failed to read image content of <i>'" + string(mount_img) + "'</i>.";
+						content = "Failed to read image content.";
 					}
 					int revers = 0;
 					for (auto it = dir.begin(); it != dir.end(); it++)
@@ -2141,13 +2202,19 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 						}
 						content += "<br />";
 					}
+					if (DiskImage::IsDiskImageD71Extention(mount_img))
+						cstyle = s_ContentStyle[STYLE_C128];
+					else if (DiskImage::IsDiskImageIMDExtention(mount_img))
+						cstyle = s_ContentStyle[STYLE_CPM];
+					else
+						cstyle = s_ContentStyle[STYLE_C64];
 					if (mount_it)
 					{
 						msg = "Mounted <i>" + def_prefix + curr_path + "</i><br />";
 						mount_new = 1;	/* indicate image mount */
 						MsDelay(200);
 					}
-					else
+					else if (!previewFailed)
 						msg = "Selected <i>" + def_prefix + curr_path + "</i><br />";						
 				}
 				else if (endsWith(fullname, ".zip"))
@@ -2179,7 +2246,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		String.Format(s_mount, drives.c_str(), msg.c_str(), 
 					(def_prefix + curr_path).c_str(), 
 					buttons.c_str(),
-					curr_dir.c_str(), files.c_str(), content.c_str(),
+					curr_dir.c_str(), files.c_str(), cstyle, content.c_str(),
 					Kernel.get_version(), mem.c_str(),
 					curr_path.c_str(), curr_path.c_str(), _t // rename script
 					);
@@ -2237,7 +2304,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		else
 		{
 			msg = "Printer off<br />";
-			DEBUG_LOG("%s: %s, pParm = %s", __FUNCTION__, msg.c_str(), pParams);
+			DEBUG_LOG("%s: %s, pParams = '%s'.", __FUNCTION__, msg.c_str(), pParams);
 		}
 		if (strncmp(pParams, "[SELDRIVER]&", 12) == 0)
 		{
@@ -2280,6 +2347,20 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
 	}
+#ifdef DIAG1571_LOG
+	else if (strcmp(pPath, "/diag1571.html") == 0)
+	{
+		// 1571 test builds: ask the running emulation to write
+		// SD:/pi1571-diag-now.txt (the drive keeps running).
+		extern volatile bool g1571DumpRequest;
+		g1571DumpRequest = true;
+		string msg = "1571 diagnostics requested: SD:/pi1571-diag-now.txt";
+		String.Format(s_status, msg.c_str(), Kernel.get_version(), mem.c_str());
+		pContent = (const u8 *)(const char *)String;
+		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+#endif	
 	else if (strcmp(pPath, "/reset.html") == 0)
 	{
 		string msg;

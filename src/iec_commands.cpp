@@ -229,7 +229,8 @@ void IEC_Commands::Channel::Close()
 
 IEC_Commands::IEC_Commands(IEC_Bus* bus) : iec_bus(bus)
 {
-	deviceID = 8;
+	extern u8 globalDeviceID;
+	deviceID = globalDeviceID;
 	usingVIC20 = false;
 	autoBootFB128 = false;
 	for (int i = 0; i < 16; i++)
@@ -2500,6 +2501,13 @@ int IEC_Commands::CreateNewDisk(char* filenameNew, const char* ID, bool automoun
 				strcat(filenameNew, ".g64");
 			length = DiskImage::CreateNewDiskInRAM(filenameNew, ID);	
 		break;
+#if defined(PI1571SUPPORT)
+		case DiskImage::D71:
+			if (!(strstr(filenameNew, ".d71") || strstr(filenameNew, ".D71")))
+				strcat(filenameNew, ".d71");
+			length = DiskImage::CreateNewD71DiskInRAM(filenameNew, ID);
+		break;
+#endif
 		case DiskImage::D81:
 			if (!(strstr(filenameNew, ".d81") || strstr(filenameNew, ".D81")))
 				strcat(filenameNew, ".d81");
@@ -2512,6 +2520,11 @@ int IEC_Commands::CreateNewDisk(char* filenameNew, const char* ID, bool automoun
 	return WriteNewDiskInRAM(filenameNew, automount, length);
 }
 
+#if !defined(__CIRCLE__)
+extern "C" {
+	void SetACTLed(bool on);
+}
+#endif
 
 int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned length)
 {
@@ -2521,32 +2534,61 @@ int IEC_Commands::WriteNewDiskInRAM(char* filenameNew, bool automount, unsigned 
 	res = f_stat(filenameNew, &filInfo);
 	if (res == FR_NO_FILE)
 	{
-		DiskImage diskImage;
-
-		switch (newDiskType)
+#if defined(PI1571SUPPORT)
+		if (newDiskType == DiskImage::D71)
 		{
-			case DiskImage::D64:
-				diskImage.OpenD64((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
-				if (!diskImage.WriteD64(filenameNew))
-					return ERROR_25_WRITE_ERROR;
-			break;
-			case DiskImage::G64:
-				diskImage.OpenD64((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
-				if (!diskImage.WriteG64(filenameNew))
-					return ERROR_25_WRITE_ERROR;
-			break;
+			FIL fp;
+			res = f_open(&fp, filenameNew, FA_CREATE_NEW | FA_WRITE);
+			if (res != FR_OK)
+			{
+				DEBUG_LOG("Failed to create D71 '%s' (%d)", filenameNew, res);
+				return ERROR_25_WRITE_ERROR;
+			}
+			UINT written = 0;
+			SetACTLed(true);
+			res = f_write(&fp, DiskImage::readBuffer, length, &written);
+			FRESULT closeResult = f_close(&fp);
+			SetACTLed(false);
+			if (res != FR_OK || written != length || closeResult != FR_OK)
+			{
+				DEBUG_LOG("Failed to write D71 '%s' (%d, %u/%u, close %d)",
+					filenameNew, res, written, length, closeResult);
+				FRESULT unlinkResult = f_unlink(filenameNew);
+				if (unlinkResult != FR_OK)
+					DEBUG_LOG("Failed to remove incomplete D71 '%s' (%d)", filenameNew, unlinkResult);
+				return ERROR_25_WRITE_ERROR;
+			}
+		}
+		else
+#endif
+		{
+			DiskImage diskImage;
+
+			switch (newDiskType)
+			{
+				case DiskImage::D64:
+					diskImage.OpenD64((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
+					if (!diskImage.WriteD64(filenameNew))
+						return ERROR_25_WRITE_ERROR;
+				break;
+				case DiskImage::G64:
+					diskImage.OpenD64((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
+					if (!diskImage.WriteG64(filenameNew))
+						return ERROR_25_WRITE_ERROR;
+				break;
 #if defined(PI1581SUPPORT)			
 #if !defined(ESP32) && !defined(__PICO2__)	// D81 not supported on ESP32/Pico2 builds due to memory constraints
-			case DiskImage::D81:
-				diskImage.OpenD81((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
-				if (!diskImage.WriteD81(filenameNew))
-					return ERROR_25_WRITE_ERROR;
-			break;
+				case DiskImage::D81:
+					diskImage.OpenD81((const FILINFO*)0, (unsigned char*)DiskImage::readBuffer, length);
+					if (!diskImage.WriteD81(filenameNew))
+						return ERROR_25_WRITE_ERROR;
+				break;
 #endif			
 #endif
-			default:
-				return ERROR_25_WRITE_ERROR;
-			break;
+				default:
+					return ERROR_25_WRITE_ERROR;
+				break;
+			}
 		}
 
 		// Mount the new disk? Shoud we do this or let them do it manually?

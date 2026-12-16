@@ -31,6 +31,7 @@ typedef enum {
 	LCD_1306_128x32,
 	LCD_1106_128x64,
 	LCD_1107_128x128,
+	LCD_1106_128x160,
 } LCD_MODEL;
 
 typedef enum {
@@ -46,6 +47,7 @@ enum EmulatingMode
 	IEC_COMMANDS,
 	EMULATING_1541,
 	EMULATING_1581,
+	EMULATING_1571,
 	EMULATING_CMDHD
 };
 

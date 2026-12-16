@@ -96,14 +96,27 @@
 			</table>
 			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
 			<table style="width: 100%;">
-				<tr><td>
-					<div style="display: flex; justify-content: space-between; width: 100%;">
+				<tr>
+					<td><div style="display: flex; justify-content: space-between; width: 100%;">
 						<h4 style="text-align: left">Status</h4>
 						<div style="text-align: right" id="externalText">Loading...</div>
-					</div>
-				</td></tr>
+					</div></td>
+				</tr>
 			</table>
 			<p>%s</p>
+			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
+			<select id="selui" onchange="selectUI(this.value)">
+				<option value="" selected disabled>Select UI --></option>
+				<option value="Pi1541">Pi1541</option>
+				<option value="CMD-UI">CMD-UI</option>
+			</select>
+			<select id="selID" onchange="selectID(this.value)">
+				<option value="" selected disabled>Select Drive DeviceID --></option>
+				<option value="8">Device 8</option>
+				<option value="9">Device 9</option>
+				<option value="10">Device 10</option>
+				<option value="11">Device 11</option>
+			</select>
 			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
 			<h4 style="text-align: left;">Edit configuration</h4>
 			<form action="/edit-config.html" method="post" name="options-form" accept-charset="UTF-8" enctype="multipart/form-data">
@@ -153,6 +166,20 @@
 				}
 			};
 		</script>
+		<script>
+			function selectUI(ui) {
+				if (!ui) return;
+				window.location.href =
+					"edit-config.html?[SELUI]&" + encodeURIComponent(ui);
+			};
+		</script>		
+		<script>
+			function selectID(ID) {
+				if (!ID) return;
+				window.location.href =
+					"edit-config.html?[SELID]&" + encodeURIComponent(ID);
+			};
+		</script>		
 		<script>
 			fetch('/pistats.html')
 			  .then(response => {

@@ -125,6 +125,7 @@ bool IEC_Bus::iec_initialized = false;
 unsigned IEC_Bus::_mask = 0;
 #endif
 unsigned IEC_Bus::gplev0 = 0;
+u32 IEC_Bus::buttonStep = 1;
 
 void __not_in_flash_func(IEC_Bus::ReadGPIOUserInput)(bool minimalCheck)
 {
@@ -207,15 +208,19 @@ void IEC_Bus::UpdateButton(int index)
 
 	if (inputcurrent)
 	{
-		validInputCount[index]++;
-		if (validInputCount[index] == INPUT_BUTTON_DEBOUNCE_THRESHOLD)
+		// buttonStep: microseconds between two calls (the 1571 loop reads
+		// the buttons only every 4th or 16th microsecond), so a press needs
+		// the same hold time everywhere instead of 4 to 16 times as long.
+		u32 before = validInputCount[index];
+		validInputCount[index] += buttonStep;
+		if (before < INPUT_BUTTON_DEBOUNCE_THRESHOLD && validInputCount[index] >= INPUT_BUTTON_DEBOUNCE_THRESHOLD)
 		{
 			InputButton[index] = true;
 			inputRepeatThreshold[index] = INPUT_BUTTON_DEBOUNCE_THRESHOLD + INPUT_BUTTON_REPEAT_THRESHOLD;
 			inputRepeat[index]++;
 		}
 
-		if (validInputCount[index] == inputRepeatThreshold[index])
+		if (before < inputRepeatThreshold[index] && validInputCount[index] >= inputRepeatThreshold[index])
 		{
 			inputRepeat[index]++;
 			inputRepeatThreshold[index] += INPUT_BUTTON_REPEAT_THRESHOLD / inputRepeat[index];
@@ -464,6 +469,135 @@ void __not_in_flash_func(IEC_Bus::ReadEmulationMode1541)(void)
 	}
 	Resetting = !ignoreReset && ((gplev0 & PIGPIO_MASK_IN_RESET) == (invertIECInputs ? PIGPIO_MASK_IN_RESET : 0));
 }
+
+#if defined(PI1571SUPPORT)
+// As ReadEmulationMode1541, plus SRQ: for the 1571 loop only.
+void __not_in_flash_func(IEC_Bus::ReadEmulationMode1571)(void)
+{
+	bool AtnaDataSetToOutOld = AtnaDataSetToOut;
+	IOPort* portB = 0;
+	//u32 cnt = 100;
+	//time_fn_arm();
+	//do {
+
+#if defined(__PICO2__)	
+	gplev0 = gpio_get_all();
+#elif defined(ESP32)
+	gplev0 = 0;
+	gplev0 |= (gpio_get_level((gpio_num_t)PIGPIO_ATN) << PIGPIO_ATN);
+	if (!DataSetToOut)
+		gplev0 |= (gpio_get_level((gpio_num_t)PIGPIO_DATA) << PIGPIO_DATA);
+	if (!ClockSetToOut)
+		gplev0 |= (gpio_get_level((gpio_num_t)PIGPIO_CLOCK) << PIGPIO_CLOCK);
+	gplev0 |= (gpio_get_level((gpio_num_t)PIGPIO_RESET) << PIGPIO_RESET);
+	//printf("%s: - gplev0 = %04x\n", __FUNCTION__, gplev0);
+#else
+#if !defined (CIRCLE_GPIO)	
+	gplev0 = read32(ARM_GPIO_GPLEV0);
+	//DEBUG_LOG("%s: - gplev0 = %04x\n", __FUNCTION__, gplev0);
+#else	
+	gplev0 = CGPIOPin::ReadAll();
+#endif	
+#endif
+	//} while (--cnt);
+	//time_fn_eval(1, "ReadAll()");
+	portB = port;
+
+#ifndef REAL_XOR
+	bool ATNIn = (gplev0 & PIGPIO_MASK_IN_ATN) == (invertIECInputs ? PIGPIO_MASK_IN_ATN : 0);
+	if (PI_Atn != ATNIn)
+	{
+		PI_Atn = ATNIn;
+
+		//DEBUG_LOG("A%d\r\n", PI_Atn);
+		//if (port)
+		{
+			if ((portB->GetDirection() & 0x10) != 0)
+			{
+				// Emulate the XOR gate UD3
+				// We only need to do this when fully emulating, iec commands do this internally
+				AtnaDataSetToOut = (VIA_Atna != PI_Atn);
+			}
+
+			portB->SetInput(VIAPORTPINS_ATNIN, ATNIn);	//is inverted and then connected to pb7 and ca1
+			VIA->InputCA1(ATNIn);
+		}
+	}
+
+	if (portB && (portB->GetDirection() & 0x10) == 0)
+	{ /*FCP*/
+		AtnaDataSetToOut = false; // If the ATNA PB4 gets set to an input then we can't be pulling data low. (Maniac Mansion does this)
+		if(AtnaDataSetToOutOld) RefreshOuts1541(); /*FCP*/
+	} /*FCP*/
+
+	// moved from PortB_OnPortOut
+	if (AtnaDataSetToOut)
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+
+	if (!AtnaDataSetToOut && !DataSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool DATAIn = (gplev0 & PIGPIO_MASK_IN_DATA) == (invertIECInputs ? PIGPIO_MASK_IN_DATA : 0);
+		//if (PI_Data != DATAIn)
+		{
+			PI_Data = DATAIn;
+			portB->SetInput(VIAPORTPINS_DATAIN, DATAIn);	// VIA DATAin pb0 output from inverted DIN 5 DATA
+		}
+	}
+	else
+	{
+		PI_Data = true;
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+	}
+#else
+	bool ATNIn = (gplev0 & PIGPIO_MASK_IN_ATN) == (invertIECInputs ? PIGPIO_MASK_IN_ATN : 0);
+	if (PI_Atn != ATNIn)
+	{
+		PI_Atn = ATNIn;
+
+		{
+			portB->SetInput(VIAPORTPINS_ATNIN, ATNIn);	//is inverted and then connected to pb7 and ca1
+			VIA->InputCA1(ATNIn);
+		}
+	}
+
+	if (!DataSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool DATAIn = (gplev0 & PIGPIO_MASK_IN_DATA) == (invertIECInputs ? PIGPIO_MASK_IN_DATA : 0);
+		//if (PI_Data != DATAIn)
+		{
+			PI_Data = DATAIn;
+			portB->SetInput(VIAPORTPINS_DATAIN, DATAIn);	// VIA DATAin pb0 output from inverted DIN 5 DATA
+		}
+	}
+	else
+	{
+		PI_Data = true;
+		portB->SetInput(VIAPORTPINS_DATAIN, true);	// simulate the read in software
+	}
+#endif
+	if (!ClockSetToOut)	// only sense if we have not brought the line low (because we can't as we have the pin set to output but we can simulate in software)
+	{
+		bool CLOCKIn = (gplev0 & PIGPIO_MASK_IN_CLOCK) == (invertIECInputs ? PIGPIO_MASK_IN_CLOCK : 0);
+
+		//if (PI_Clock != CLOCKIn)
+		{
+			PI_Clock = CLOCKIn;
+			portB->SetInput(VIAPORTPINS_CLOCKIN, CLOCKIn); // VIA CLKin pb2 output from inverted DIN 4 CLK
+		}
+	}
+	else
+	{
+		PI_Clock = true;
+		portB->SetInput(VIAPORTPINS_CLOCKIN, true); // simulate the read in software
+	}
+	// The 1571 also samples SRQ (its fast serial clock in).
+	if (!SRQSetToOut)
+		PI_SRQ = (gplev0 & PIGPIO_MASK_IN_SRQ) == (invertIECInputs ? PIGPIO_MASK_IN_SRQ : 0);
+	else
+		PI_SRQ = true;
+	Resetting = !ignoreReset && ((gplev0 & PIGPIO_MASK_IN_RESET) == (invertIECInputs ? PIGPIO_MASK_IN_RESET : 0));
+}
+#endif
 
 #if defined(PI1581SUPPORT)
 void IEC_Bus::ReadEmulationMode1581(void)

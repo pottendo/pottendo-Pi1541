@@ -217,3 +217,12 @@ void Pi1541::Reset()
 	VIABortB->SetInput(VIAPORTPINS_ATNAOUT, true);
 }
 
+void Pi1541::FullReset()
+{
+	extern u8 globalDeviceID;
+	// The 1541 ROM only reads its device number at reset.
+	if (!iec_bus) return;
+	Reset();
+	SetDeviceID(globalDeviceID);
+	m6502.Reset();
+}

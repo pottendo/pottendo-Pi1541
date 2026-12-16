@@ -39,11 +39,13 @@ void ScreenLCD::Open(u32 widthDesired, u32 heightDesired, u32 colourDepth, int B
 		heightDesired = 64;
 	if ((LCDType == LCD_1107_128x128) && (heightDesired > 128))
 		heightDesired = 128;
+	if ((LCDType == LCD_1106_128x160) && (heightDesired > 160))
+		heightDesired = 160;
 
 	width = widthDesired;
 	height = heightDesired;
 	useCBMFont = luseCBMFont;
- 
+  
 #if !defined(CIRCLE_HMI)	
 	ssd1306 = new SSD1306(BSCMaster, LCDAddress, width, height, LCDFlip, LCDType);
 #else
@@ -92,6 +94,15 @@ void ScreenLCD::WriteChar(bool petscii, u32 x, u32 y, unsigned char c, RGBA colo
 
 void ScreenLCD::PlotPixel(u32 x, u32 y, RGBA colour)
 {
+	// Into the frame buffer only; RefreshPage sends it.
+	if (ssd1306 && x < 128 && y < 64)
+		ssd1306->PlotPixel(x, y, (colour & 0xffffff) ? 1 : 0);
+}
+
+void ScreenLCD::RefreshPage(u32 page)
+{
+	if (ssd1306)
+		ssd1306->RefreshPage(page);
 }
 
 void ScreenLCD::PlotImage(u32* image, int x, int y, int w, int h)

@@ -24,7 +24,10 @@
 #include <stdlib.h>
 
 
-#if defined(EXPERIMENTALZERO)
+// The integer drive mechanics (written for the Pi Zero) are about 4x
+// cheaper than the float version. The 1571 at 2 MHz needs that time on a
+// Pi 3, so the 1571 build uses them for the 1541 as well.
+#if defined(EXPERIMENTALZERO) || defined(PI1571SUPPORT)
 	#define FAST_CODE 1
 #endif
 
@@ -66,6 +69,38 @@ public:
 	void Eject();
 	void Reset();
 	inline unsigned Track() const { return headTrackPos; }
+	// 1571: head (side) select. Side 1 of a D71 is stored from half track
+	// HALF_TRACK_COUNT on; a single sided image has nothing on side 1.
+	// Set while emulating a 1571: D71 images may be inserted.
+	bool allowDoubleSided = false;
+	// A byte was shifted in/out since the flag was last cleared, whether or
+	// not "byte ready" (SOE, VIA2 CA2) is enabled. The 1571 polls this on
+	// VIA1 PA7 at 2 MHz.
+	bool byteCompleted = false;
+	void SetSide(unsigned side)
+	{
+		side &= 1;
+		if (side == this->side)
+			return;
+		this->side = side;
+		UpdateSide();
+	}
+	inline unsigned Side() const { return side; }
+	inline void UpdateSide()
+	{
+		bool doubleSided = diskImage && diskImage->IsD71();
+		sideOffset = (side && doubleSided) ? HALF_TRACK_COUNT : 0;
+		sideNoMedia = side && !doubleSided;
+		// An MFM disk (IMD) is read by the WD1770: the GCR side sees no flux.
+		if (diskImage && diskImage->IsMFM())
+		{
+			sideOffset = 0;
+			sideNoMedia = true;
+		}
+		cachedheadTrackPos = -1;
+		UpdateHeadSectorPosition();
+	}
+	inline unsigned ImageTrack() const { return headTrackPos + sideOffset; }
 	inline unsigned SectorPos() const { return headBitOffset >> 3; }
 	inline unsigned GetHeadBitOffset() const { return headBitOffset; }
 	inline bool IsMotorOn() const { return motor; }
@@ -100,7 +135,9 @@ private:
 
 		if (diskImage)
 		{
-			bitsInTrack = diskImage->BitsInTrack(headTrackPos);
+			bitsInTrack = diskImage->BitsInTrack(ImageTrack());
+			if (!bitsInTrack)
+				bitsInTrack = 7692 << 3;	// no GCR track here (MFM disk, empty side): any length
 			headBitOffset %= bitsInTrack;
 			cyclesPerBit = CYCLES_16Mhz_PER_ROTATION / (float)bitsInTrack;
 #if defined(FAST_CODE)
@@ -113,7 +150,22 @@ private:
 
 	inline void MoveHead(unsigned char headDirection)
 	{
-		if (lastHeadDirection != headDirection)
+		if (lastHeadDirection != headDirection && allowDoubleSided)
+		{
+			// 1571: the energised phase pulls the head to the nearest half
+			// track with the same position mod 4 (Reset: half track 36,
+			// phase 0). At the track 0 stop the head stays put and keeps
+			// its phase alignment, so after a bump it ends on a whole track
+			// again; the step-counting below would leave it a half track off.
+			unsigned want = (headDirection - headTrackPos) & 3;	// 1 in, 3 out, 2 opposite
+			if (want == 1 && headTrackPos < HALF_TRACK_COUNT - 1)
+				headTrackPos++;
+			else if (want == 3 && headTrackPos > 0)
+				headTrackPos--;
+			lastHeadDirection = headDirection;
+			UpdateHeadSectorPosition();
+		}
+		else if (lastHeadDirection != headDirection)
 		{
 			if (((lastHeadDirection - 1) & 3) == headDirection)
 			{
@@ -156,11 +208,14 @@ private:
 		int bit = AdvanceSectorPosition(byteOffset);
 
 		//Why is it faster to check both conditions here than to update the cache when moving the head?
-		if (byteOffset != cachedbyteOffset || cachedheadTrackPos != headTrackPos)
+		unsigned imageTrack = ImageTrack();
+		if (sideNoMedia)
+			return false;	// a single sided image seen from side 1: no flux at all
+		if (byteOffset != cachedbyteOffset || cachedheadTrackPos != imageTrack)
 		{
-			cachedByte = diskImage->GetNextByte(headTrackPos, byteOffset);
+			cachedByte = diskImage->GetNextByte(imageTrack, byteOffset);
 			cachedbyteOffset = byteOffset;
-			cachedheadTrackPos = headTrackPos;
+			cachedheadTrackPos = imageTrack;
 			
 		}
 		return ((cachedByte >> bit) & 1) != 0;
@@ -171,7 +226,8 @@ private:
 	{
 		int byteOffset;
 		int bit = AdvanceSectorPosition(byteOffset);
-		diskImage->SetBit(headTrackPos, byteOffset, bit, value);
+		if (!sideNoMedia)
+			diskImage->SetBit(ImageTrack(), byteOffset, bit, value);
 	}
 
 	DiskImage* diskImage;
@@ -203,6 +259,9 @@ private:
 	float cyclesForBit;
 	u32 readShiftRegister;
 	unsigned headTrackPos;
+	unsigned side = 0;
+	unsigned sideOffset = 0;
+	bool sideNoMedia = false;
 	u32 headBitOffset;
 	float randomFluxReversalTime;
 	int UF4Counter;

@@ -63,6 +63,7 @@ extern "C"
 #include "FileBrowser.h"
 #if defined(PI1581SUPPORT)
 #include "Pi1581.h"
+#include "Pi1571.h"
 #endif
 #if defined(CMDHD_SUPPORT)
 EXIT_TYPE EmulateCMDHD(FileBrowser* fileBrowser);
@@ -76,6 +77,7 @@ EXIT_TYPE EmulateCMDHD(FileBrowser* fileBrowser);
 #include "logo.h"
 #include "ssd_logo.h"
 #include "version.h"
+#include "cmdui.h"
 
 static unsigned ctb, cta;
 
@@ -89,7 +91,7 @@ unsigned versionMinor = 25;
 // When the emulated CPU starts we execute the first million odd cycles in non-real-time (ie as fast as possible so the emulated 1541 becomes responsive to CBM-Browser asap)
 // During these cycles the CPU is executing the ROM self test routines (these do not need to be cycle accurate)
 // ***1581*** Skip to AFCA (how many cycles is this?)
-#define FAST_BOOT_CYCLES 1003061
+const int FAST_BOOT_CYCLES = 1003061;
 
 #define COLOUR_BLACK RGBA(0, 0, 0, 0xff)
 #define COLOUR_WHITE RGBA(0xff, 0xff, 0xff, 0xff)
@@ -160,9 +162,13 @@ ScreenHeadLess *screen_headless;
 ScreenLCD* screenLCD = 0;
 static u32 lcdTrackRow = 0;
 const char* fileBrowserSelectedName;
-u8 deviceID = 8;
+u8 globalDeviceID = 31;
+// The device number from options.txt: a bus reset (the computer switched
+// on or reset) always puts the drive back on it, whatever the buttons, the
+// web page or a SWAP 8/9 changed since.
+static u8 resetDeviceID = 8;
 IEC_Commands *_m_IEC_Commands;	/* need dynamic allocation for ESPs with PSRAM */
-IEC_Bus *iec_bus;	/* need dynamic allocation, as printer as its own instance */
+IEC_Bus *iec_bus;	/* need dynamic allocation, as printer has its own instance */
 InputMappings* inputMappings;
 #if not defined(EXPERIMENTALZERO)
 Keyboard* keyboard;
@@ -177,6 +183,18 @@ u32 clockCycles1MHz;
 
 #if not defined(EXPERIMENTALZERO)
 SpinLock core0RefreshingScreen;
+// Who holds core0RefreshingScreen: source line (+100000 in cmdui.cpp),
+// core in bits 24+; 0 when free. For the log when the lock seems stuck.
+volatile u32 screenLockSite = 0;
+void ScreenLockTaken(u32 line)
+{
+	u32 core = 0;
+#if defined(__CIRCLE__) && !defined(__aarch64__)
+	asm volatile ("mrc p15, 0, %0, c0, c0, 5" : "=r" (core));
+#endif
+	screenLockSite = line ? (line | ((core & 3) << 24)) : 0;
+}
+unsigned SpinLockMicros(void) { return read32(ARM_SYSTIMER_CLO); }
 #endif
 unsigned int screenWidth = 1024;
 unsigned int screenHeight = 768;
@@ -302,6 +320,10 @@ extern void write6502(u16 address, const u8 value);
 extern void write6502ExtraRAM(u16 address, const u8 value);
 extern u8 read6502_1581(u16 address);
 extern void write6502_1581(u16 address, const u8 value);
+#if defined(PI1571SUPPORT)
+extern u8 read6502_1571(u16 address);
+extern void write6502_1571(u16 address, const u8 value);
+#endif
 
 void InitialiseHardware()
 {
@@ -444,7 +466,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 	if (screenLCD)
 	{
 #if not defined(EXPERIMENTALZERO)
-		core0RefreshingScreen.Acquire();
+		core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 #endif
 
 		iec_bus->WaitMicroSeconds(100);
@@ -480,6 +502,23 @@ void UpdateLCD(const char* track, unsigned temperature)
 			//DEBUG_LOG("%s: CMD HD boot ROM answering, front panel mode %d\n", __FUNCTION__, piCMDHD.GetFrontPanelMode());
 		}
 		else 
+#endif
+#if defined(CMDHD_SUPPORT)
+		if (options.GetCMDUI() && 
+			(emulating == EMULATING_1541 || emulating == EMULATING_1571 || emulating == EMULATING_1581))
+		{
+			// Which device we answer as (SWAP 8/9) and write protection.
+			const char* wp = DriveImageWriteProtected() ? " WP" : "";
+			// ">8": a swap waiting for the computer to free the bus.
+			char pending[4] = "";
+			if (swapPendingTarget)
+				snprintf(pending, sizeof(pending), ">%u", (unsigned)swapPendingTarget);
+			if (options.DisplayTemperature())
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC", (unsigned)globalDeviceID, pending, track, wp, temperature);
+			else
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)globalDeviceID, pending, track, wp);
+		}
+		else 
 #endif		
 		if (options.DisplayTemperature())
 			snprintf(tempBuffer, tempBufferSize, "%s %02dC", track, temperature);
@@ -497,12 +536,34 @@ void UpdateLCD(const char* track, unsigned temperature)
 			tempBuffer[pad] = ' ';
 		tempBuffer[cols] = 0;
 
-		screenLCD->PrintText(false, 0, lcdTrackRow * screenLCD->GetFontHeight(), tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
-		screenLCD->RefreshRows(lcdTrackRow, 1);
+#if defined(CMDHD_SUPPORT)
+		if (options.GetCMDUI() &&
+			(emulating == EMULATING_1541 || emulating == EMULATING_1571 || emulating == EMULATING_1581))
+		{
+			// Drive front: status on the top line, above the picture.
+			bool front = lcdDriveFrontPending;
+			if (front)
+			{
+				lcdDriveFrontPending = false;
+				DrawDriveFront();
+				lcdDriveFrontLED = iec_bus->OutputLED;
+			}
+			screenLCD->PrintText(false, 0, 0, tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
+			if (front)
+				screenLCD->RefreshScreen();
+			else
+				screenLCD->RefreshRows(0, 1);
+		}
+		else
+#endif		
+		{
+			screenLCD->PrintText(false, 0, lcdTrackRow * screenLCD->GetFontHeight(), tempBuffer, 0, RGBA(0xff, 0xff, 0xff, 0xff));
+			screenLCD->RefreshRows(lcdTrackRow, 1);
+		}
 
 		iec_bus->WaitMicroSeconds(100);
 #if not defined(EXPERIMENTALZERO)
-		core0RefreshingScreen.Release();
+		ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 	}
 }
@@ -567,7 +628,7 @@ void UpdateLCDLamps(void)
 	                     narrow[5] = "D9";
 	                     narrow[6] = "GEOS";
 
-	core0RefreshingScreen.Acquire();
+	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 	iec_bus->WaitMicroSeconds(100);
 
 	u32 lampRows;
@@ -631,9 +692,44 @@ void UpdateLCDLamps(void)
 	lcdTrackRow = (rows > lampRows) ? lampRows : 0;
 
 	iec_bus->WaitMicroSeconds(100);
-	core0RefreshingScreen.Release();
+	ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 }
+
+#if defined(CMDHD_SUPPORT)
+void lcd_show_drive(bool &refreshLCDStatusDisplay)
+{
+	// The 1541/1581 status line shows the device number (it changes
+	// with SWAP 8/9) and WP while the image is write protected.
+	static u8 oldShownDevice = 0;
+	static bool oldShownWP = false;
+	static EmulatingMode oldShownMode = IEC_COMMANDS;
+	if (options.GetCMDUI() &&
+		(emulating == EMULATING_1541 || emulating == EMULATING_1571 || emulating == EMULATING_1581))
+	{
+		// Draw the drive front when emulation starts and again
+		// whenever the caddy list has been drawn over it.
+		if (emulating != oldShownMode || lcdDriveFrontDirty)
+		{
+			lcdDriveFrontDirty = false;
+			lcdDriveFrontPending = true;
+			refreshLCDStatusDisplay = true;
+		}
+		bool wp = DriveImageWriteProtected();
+		static u8 oldShownPending = 0;
+		if (globalDeviceID != oldShownDevice || wp != oldShownWP || swapPendingTarget != oldShownPending)
+		{
+			oldShownDevice = globalDeviceID;
+			oldShownWP = wp;
+			oldShownPending = swapPendingTarget;
+			refreshLCDStatusDisplay = true;
+		}
+		UpdateDriveFrontLED();
+	}
+	oldShownMode = emulating;
+}
+#endif /* not EXPERMIENTALZERO */
+
 #endif /* CMDHD_SUPPORT */
 
 // This runs on core0 and frees up core1 to just run the emulator.
@@ -678,7 +774,7 @@ void UpdateScreen(void *ip)
 	unsigned temperature = 0;
 
 	const long int tempBufferTrackSize = 16;
-	char tempBufferTrack[tempBufferTrackSize];
+	char tempBufferTrack[tempBufferTrackSize] = "18.0";	// shown before the first track change
 
 	top = screenHeight - height / 2;
 	bottom = screenHeight - 1;
@@ -722,6 +818,13 @@ void UpdateScreen(void *ip)
 			led = pi1541.drive.IsLEDOn();
 			motor = pi1541.drive.IsMotorOn();
 		}
+#if defined(PI1571SUPPORT)
+		else if (emulating == EMULATING_1571)
+		{
+			led = pi1571.drive.IsLEDOn();
+			motor = pi1571.drive.IsMotorOn();
+		}
+#endif
 		else if (emulating == EMULATING_1581)
 		{
 			led = pi1581.IsLEDOn();
@@ -927,16 +1030,24 @@ void UpdateScreen(void *ip)
 		} 
 		else 
 #endif		
-		if (emulating == EMULATING_1541)
+		if (emulating == EMULATING_1541
+#if defined(PI1571SUPPORT)
+			|| emulating == EMULATING_1571
+#endif
+			)
 		{
+#if defined(PI1571SUPPORT)
+			track = emulating == EMULATING_1571 ? pi1571.drive.Track() : pi1541.drive.Track();
+#else
 			track = pi1541.drive.Track();
+#endif
 			if (track != oldTrack)
 			{
 				oldTrack = track;
 				snprintf(tempBufferTrack, tempBufferTrackSize, "%02d.%d", (oldTrack >> 1) + 1, oldTrack & 1 ? 5 : 0);
 				if (options.HDMIDisplayIECActivity())
 					screen->PrintText(false, 20 * 8, y, tempBufferTrack, textColour, bgColour);
-				//refreshUartStatusDisplay = true;
+				//refreshUartStatusDisplay = true;refreshLCDStatusDisplay
 				refreshLCDStatusDisplay = true;
 			}
 		}
@@ -988,6 +1099,14 @@ void UpdateScreen(void *ip)
 			// point of showing it - so ask for the refresh ourselves.
 			static u8 oldDeviceNumber = 0xff;
 			u8 deviceNumber = piCMDHD.GetDeviceNumber();
+			// Remember the number the HD came up with, so that leaving the CMD
+			// HD after one of its SWAPs can give the other drive its number
+			// back (main loop). 30 is the boot ROM, not HDOS.
+			if (emulating == EMULATING_CMDHD)
+			{
+				if (cmdhdOwnDevice == 0 && deviceNumber >= 4 && deviceNumber != 30)
+					cmdhdOwnDevice = deviceNumber;
+			}
 			if (deviceNumber != oldDeviceNumber)
 			{
 				oldDeviceNumber = deviceNumber;
@@ -1047,10 +1166,11 @@ void UpdateScreen(void *ip)
 			// The lamps go first: they own the rows above the track line
 			// and set which row that line uses.
 			UpdateLCDLamps();
-#endif
-			if (caddyIndexChangedTimer == 0)
+			lcd_show_drive(refreshLCDStatusDisplay);
+#endif /* not EXPERIMENTALZERO */
+if (caddyIndexChangedTimer == 0)
 			{
-#if defined(CMDHD_SUPPORT)				
+#if defined(CMDHD_SUPPORT)
 				// The lamps go first: they own the rows above the track line
 				// and set which row that line uses.
 				UpdateLCDLamps();
@@ -1164,6 +1284,24 @@ EmulatingMode BeginEmulating(FileBrowser* fileBrowser, const char* filenameForIc
 		else
 #endif
 		{
+#if defined(PI1571SUPPORT)
+			// D71 always runs on the emulated 1571, other images when
+			// D64On1571 = 1 - as long as a 1571 ROM was found.
+			bool use1571 = roms.ROM1571Valid && (diskImage->IsD71() || diskImage->IsMFM() || options.GetD64On1571());
+			if ((diskImage->IsD71() || diskImage->IsMFM()) && !use1571)
+			{
+				DEBUG_LOG("%s: no 1571 ROM (ROM1571 / dos1571), cannot run %s", __FUNCTION__, diskImage->GetName());
+				inputMappings->WaitForClearButtons();
+				return IEC_COMMANDS;
+			}
+			if (use1571)
+			{
+				pi1571.drive.Insert(diskImage);
+				fileBrowser->DisplayDiskInfo(diskImage, filenameForIcon);
+				fileBrowser->ShowDeviceAndROM(roms.ROMName1571);
+				return EMULATING_1571;
+			}
+#endif
 			pi1541.drive.Insert(diskImage);
 			fileBrowser->DisplayDiskInfo(diskImage, filenameForIcon);
 			fileBrowser->ShowDeviceAndROM();
@@ -1214,9 +1352,15 @@ static void PlaySoundDMA(bool play)
 
 void GlobalSetDeviceID(u8 id)
 {
-	deviceID = id;
+	DEBUG_LOG("%s: setting device id: %d", __FUNCTION__, id);
+	globalDeviceID = id;
+	if (!_m_IEC_Commands)
+		return;
 	_m_IEC_Commands->SetDeviceId(id);
 	pi1541.SetDeviceID(id);
+#if defined(PI1571SUPPORT)
+	pi1571.SetDeviceID(id);
+#endif
 #if defined(PI1581SUPPORT)
 	pi1581.SetDeviceID(id);
 #endif
@@ -1245,6 +1389,20 @@ void CheckAutoMountImage(EXIT_TYPE reset_reason , FileBrowser* fileBrowser)
 
 void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
+#if defined(CMDHD_SUPPORT)
+// The front panel layout replaces the browser's disk swapping buttons.
+static inline bool PanelLayout() 
+{ 
+	return (options.GetCMDUI() && (options.GetCMDHDButtonExit() < 5));
+}
+#endif
+
+#if defined(PI1571SUPPORT)
+#ifdef DIAG1571_LOG
+#define G1571_DIAG_TEXT 900000
+static char g1571DiagText[G1571_DIAG_TEXT];	// diag text, at exit and for /diag1571.html
+#endif /* DIAG1571_LOG */
+#endif
 EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 {
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
@@ -1270,11 +1428,11 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 		numberOfImagesMax = 10;
 
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire();
+	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 #endif
 	diskCaddy.Display();
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Release();
+	ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 
 	inputMappings->directDiskSwapRequest = 0;
@@ -1424,9 +1582,39 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 #endif
 		inputMappings->CheckButtonsEmulationMode();
 
-		bool exitEmulation = inputMappings->Exit();
-		bool exitDoAutoLoad = inputMappings->AutoLoad();
+		bool exitEmulation;
+		bool panelNextDisk = false;
 
+#if defined(CMDHD_SUPPORT)
+		if (PanelLayout())
+		{
+			// Same as the CMD HD: only the exit button leaves, ENTER does not.
+			// Held for a second it inserts the next selected image instead.
+			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO) // review later
+			exitEmulation |= inputMappings->KeyboardEscape();
+#endif
+		}
+		else
+#endif
+			exitEmulation = inputMappings->Exit();
+		bool exitDoAutoLoad = inputMappings->AutoLoad();
+#if defined(CMDHD_SUPPORT)
+		{
+			if (options.GetCMDUI() && PanelButtons(false))
+			{
+				pi1541.FullReset();
+				for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
+				{
+					iec_bus->ReadEmulationMode1541();
+					pi1541.m6502.SYNC();
+					pi1541.m6502.Step();
+					pi1541.Update();
+				}
+				continue;
+			}
+		}
+#endif
 		// We have now output so HERE is where the next phi2 cycle starts.
 		pi1541.Update();
 
@@ -1518,8 +1706,16 @@ extern int mount_new;
 
 		if (numberOfImages > 1)
 		{
+#if !defined (CMDHD_SUPPORT)
 			bool nextDisk = inputMappings->NextDisk();
 			bool prevDisk = inputMappings->PrevDisk();
+#else
+			// With the front panel layout the buttons are taken, so: PAGE UP /
+			// PAGE DOWN on a keyboard, or the exit button held (next image).
+			// (prevDisk is the one that goes to the next image in the caddy.)
+			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
+			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
+#endif
 			if (nextDisk)
 			{
 				pi1541.drive.Insert(diskCaddy.PrevDisk());
@@ -1565,10 +1761,462 @@ extern int mount_new;
 	return exitReason;
 }
 
+
+#if defined(PI1571SUPPORT)
+// The 1571 (Pi1571.cpp): its own loop, like the 1581, so the 1541 loop
+// carries none of it.
+EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
+{
+	EXIT_TYPE exitReason = EXIT_UNKNOWN;
+	bool oldLED = false;
+#if defined(ESP32)
+	uint64_t ctBefore = 0, ctAfter = 0;
+#else
+	unsigned ctBefore = 0;
+	unsigned ctAfter = 0;
+#endif	
+	int cycleCount = 0;
+	unsigned caddyIndex;
+	int headSoundCounter = 0;
+	int headSoundFreqCounter = 0;
+	unsigned char oldHeadDir = 0;
+	int resetCount = 0;
+	unsigned numberOfImages = diskCaddy.GetNumberOfImages();
+	unsigned numberOfImagesMax = numberOfImages;
+
+	if (numberOfImagesMax > 10)
+		numberOfImagesMax = 10;
+
+#if not defined(EXPERIMENTALZERO)
+	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
+#endif
+	diskCaddy.Display();
+#if not defined(EXPERIMENTALZERO)
+	ScreenLockTaken(0); core0RefreshingScreen.Release();
+#endif
+
+	inputMappings->directDiskSwapRequest = 0;
+	// Force an update on all the buttons now before we start emulation mode. 
+	iec_bus->ReadBrowseMode();
+#ifdef DIAG1571_LOG
+	// Diagnostics (SD:/pi1571-diag.txt at exit, /diag1571.html live).
+	extern bool g1571Diag;
+	void Diag1571Reset();
+	g1571Diag = true;
+	Diag1571Reset();
+	// Cycle counter for the loop profile (diag file).
+	asm volatile ("mcr p15,0,%0,c9,c12,0" :: "r" (0b0001));
+	asm volatile ("mcr p15,0,%0,c9,c12,1" :: "r" ((1u << 31)));
+	extern u32 g1571ProfN[2], g1571ProfMax[2];
+	extern u64 g1571Prof[2][6];
+	#define PMU1571(v) asm volatile ("mrc p15,0,%0,c9,c13,0" : "=r" (v))
+#else
+	#define PMU1571(v)
+#endif /* DIAG1571_LOG */
+	u32 uiDiv = 0;
+	// The 1571 also drives SRQ (fast serial clock), so it uses the 1581's
+	// output function, which includes SRQ.
+	pi1571.m6502.SetBusFunctions(read6502_1571, write6502_1571);
+
+	iec_bus->VIA = &pi1571.VIA[0];
+	iec_bus->port = pi1571.VIA[0].GetPortB();
+	pi1571.Reset();	// will call iec_bus->Reset();
+
+	iec_bus->LetSRQBePulledHigh();
+
+	//resetWhileEmulating = false;
+	selectedViaIECCommands = false;
+
+	// Quickly get through the 1571's self test code.
+	// This will make the emulated 1571 responsive to commands asap.
+	// During this time we don't need to set outputs.
+
+	while (cycleCount < FAST_BOOT_CYCLES)
+	{
+		iec_bus->ReadEmulationMode1571();
+
+		pi1571.m6502.SYNC();
+
+		pi1571.m6502.Step();
+
+		pi1571.Update();
+
+		cycleCount++;
+	}
+#if defined(__PICO2__)	
+	overclock(312000);
+#endif	
+	
+	// Self test code done. Begin realtime emulation.
+	while (exitReason == EXIT_UNKNOWN)
+	{
+
+#if defined(RPI2)
+	asm volatile ("mrc p15,0,%0,c9,c13,0" : "=r" (ctBefore));
+#else
+#if defined(__CIRCLE__)
+	ctBefore = Kernel.get_clock_ticks();
+#elif defined(__PICO2__)
+	ctBefore = time_us_32();
+#elif defined(ESP32)
+	ctBefore = get_ticks();
+#else
+	ctBefore = read32(ARM_SYSTIMER_CLO);
+#endif	
+#endif
+#ifdef DIAG1571_LOG
+		u32 pt0 = 0, pt1 = 0, pt2 = 0, pt3 = 0, pt4 = 0, pt5 = 0;
+		PMU1571(pt0);
+#endif /* DIAG1571_LOG */
+		iec_bus->ReadEmulationMode1571();
+#ifdef DIAG1571_LOG
+		{
+			u32 ptR; PMU1571(ptR);
+			extern u64 g1571Sub[2][10];
+			g1571Sub[pi1571.fast2MHz ? 1 : 0][8] += ptR - pt0;
+		}
+#endif /* DIAG1571_LOG */
+
+		pi1571.m6502.SYNC();
+		pi1571.m6502.Step();	// If the CPU reads or writes to the VIA then clk and data can change
+		PMU1571(pt1);
+
+		//To artificialy delay the outputs later into the phi2's cycle (do this on future Pis that will be faster and perhaps too fast)
+		//read32(ARM_SYSTIMER_CLO);	//Each one of these is > 100ns
+		//read32(ARM_SYSTIMER_CLO);
+		//read32(ARM_SYSTIMER_CLO);
+
+//		iec_bus->ReadEmulationMode1571();
+		iec_bus->RefreshOuts1581();	// Now output all outputs.
+		iec_bus->OutputLED = pi1571.drive.IsLEDOn();
+
+		if (iec_bus->OutputLED ^ oldLED)
+		{
+			SetACTLed(iec_bus->OutputLED);
+			oldLED = iec_bus->OutputLED;
+			iec_bus->RefreshOutLED(); /*FCP*/
+		}
+
+
+		// Do head moving sound
+		unsigned char headDir = pi1571.drive.GetLastHeadDirection();
+		if (headDir != oldHeadDir)	// Need to start a new sound?
+		{
+			oldHeadDir = headDir;
+			if (playsound > 0)
+			{
+				headSoundCounter = headSoundCounterDuration;
+				headSoundFreqCounter = headSoundFreq;
+			}
+			else
+			{
+#if not defined(EXPERIMENTALZERO)
+				PlaySoundDMA(playsound);
+#endif
+			}
+		}
+
+		PMU1571(pt2);
+		// The 1571 loop barely fits in its microsecond: look at the buttons
+		// and keyboard only every 4th microsecond (every 16th at 2 MHz).
+		// At 1 MHz a C128 without JiffyDOS clocks bits with a 17 us window,
+		// and an overrunning loop missed them (device not present).
+		// (The disk swap below follows the same rhythm.)
+		bool uiRan = ((++uiDiv & (pi1571.fast2MHz ? 15 : 3)) == 0);
+		IEC_Bus::buttonStep = pi1571.fast2MHz ? 16 : 4;
+		bool exitEmulation = false;
+		bool panelNextDisk = false;
+		bool exitDoAutoLoad = false;
+		if (uiRan)
+		{
+#ifdef DIAG1571_LOG
+			{
+				extern volatile bool g1571DumpRequest;
+				if (g1571DumpRequest)
+				{
+					g1571DumpRequest = false;
+					{
+						int Diag1571Format(char *text, int size);
+						char *dump = g1571DiagText;
+						int n = Diag1571Format(dump, G1571_DIAG_TEXT);
+						if (n > (int)G1571_DIAG_TEXT)
+							n = G1571_DIAG_TEXT;
+						FIL fp;
+						UINT written;
+						if (f_open(&fp, "SD:/pi1571-diag-now.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+						{
+							f_write(&fp, dump, n, &written);
+							f_close(&fp);
+						}
+						void Diag1571ResetTiming();
+						Diag1571ResetTiming();
+					}
+				}
+			}
+#endif /* DIAG1571_LOG */
+			iec_bus->ReadGPIOUserInput(true);
+
+			// Other core will check the uart (as it is slow) (could enable uart irqs - will they execute on this core?)
+#if not defined(EXPERIMENTALZERO)
+			inputMappings->CheckKeyboardEmulationMode(numberOfImages, numberOfImagesMax);
+#endif
+			inputMappings->CheckButtonsEmulationMode();
+
+#if defined(CMDHD_SUPPORT)
+			if (PanelLayout())
+			{
+				// Same as the CMD HD: only the exit button leaves, ENTER does not.
+				// Held for a second it inserts the next selected image instead.
+				exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO) // review later
+				exitEmulation |= inputMappings->KeyboardEscape();
+#endif
+			}
+			else
+#endif
+				exitEmulation = inputMappings->Exit();
+			exitDoAutoLoad = inputMappings->AutoLoad();
+#if defined(CMDHD_SUPPORT)
+			{
+				if (options.GetCMDUI() && PanelButtons(false))
+				{
+					pi1571.FullReset();
+					for (int c = 0; c < FAST_BOOT_CYCLES; ++c)
+					{
+						iec_bus->ReadEmulationMode1571();
+						pi1571.m6502.SYNC();
+						pi1571.m6502.Step();
+						pi1571.Update();
+					}
+					continue;
+				}
+			}
+#endif
+		} // uiRan
+		PMU1571(pt3);
+		// We have now output so HERE is where the next phi2 cycle starts.
+		pi1571.Update();
+		PMU1571(pt4);
+#ifdef DIAG1571_LOG
+		pt5 = pt4;
+#endif /* DIAG1571_LOG */		
+		bool second = pi1571.fast2MHz;
+		if (second)
+		{
+			// 2 MHz: a second CPU cycle in this microsecond. The disk
+			// (drive.Update) keeps its real speed; VIAs and CIA follow the CPU.
+			// The bus is read and written once per microsecond only: a
+			// second GPIO round trip here made the loop overrun its
+			// microsecond on a Pi 3 (missing the C128's SRQ clock edges).
+			pi1571.m6502.SYNC();
+			pi1571.m6502.Step();
+			pi1571.UpdateSecondCycle();
+			PMU1571(pt5);
+		}
+#ifdef DIAG1571_LOG
+		{
+			int m = second ? 1 : 0;
+			g1571Prof[m][0] += pt1 - pt0;
+			g1571Prof[m][1] += pt2 - pt1;
+			g1571Prof[m][2] += pt3 - pt2;
+			g1571Prof[m][3] += pt4 - pt3;
+			g1571Prof[m][4] += pt5 - pt4;
+			g1571Prof[m][5] += pt5 - pt0;
+			g1571ProfN[m]++;
+			if (pt5 - pt0 > g1571ProfMax[m]) g1571ProfMax[m] = pt5 - pt0;
+		}
+#endif /* DIAG1571_LOG */
+		bool reset = iec_bus->IsReset();
+		if (reset)
+			resetCount++;
+		else
+			resetCount = 0;
+#if defined(__CIRCLE__)
+extern bool webserver_upload;
+		if (webserver_upload)
+		{
+			DEBUG_LOG("%s: webserver upload done.", __FUNCTION__);
+			webserver_upload = false;
+			exitDoAutoLoad = true;
+		}
+extern char mount_img[256];
+extern int mount_new;
+		if (mount_new)
+		{
+			DEBUG_LOG("%s: mount_img = '%s'", __FUNCTION__, mount_img);
+			emulating = IEC_COMMANDS;
+			exitEmulation = true;
+		}
+#endif		
+		if ((emulating == IEC_COMMANDS) || (resetCount > 10) || exitEmulation || exitDoAutoLoad)
+		{
+			if (reset)
+				exitReason = EXIT_RESET;
+			if (exitEmulation)
+				exitReason = EXIT_KEYBOARD;
+			if (exitDoAutoLoad)
+				exitReason = EXIT_AUTOLOAD;
+		}
+#if defined(RPI2)
+		do  // Sync to the 1MHz clock
+		{
+			asm volatile ("mrc p15,0,%0,c9,c13,0" : "=r" (ctAfter));
+		} while ((ctAfter - ctBefore) < clockCycles1MHz);
+#else
+		do	// Sync to the 1MHz clock
+		{
+#if defined (__CIRCLE__)
+			ctAfter = Kernel.get_clock_ticks();
+#elif defined(__PICO2__)
+			ctAfter = time_us_32();
+#elif defined(ESP32)			
+			ctAfter = get_ticks();
+#else
+			ctAfter = read32(ARM_SYSTIMER_CLO);
+#endif	
+			unsigned ct = ctAfter - ctBefore;
+			if (ct > 1)
+			{
+				// If this ever occurs then we have taken too long (ie >1us) and lost a cycle.
+				// Cycle accuracy is now in jeopardy. If this occurs during critical communication loops then emulation can fail!
+#if defined(__PICO2__) || defined(ESP32)
+				DEBUG_LOG("! ct = %d\n", ct);
+#endif				
+				//delay(1000 * 10);
+				//sprintf(tempBuffer, "-%d-", ct);
+				//DisplayMessage(0, 20, true, tempBuffer, RGBA(255, 255, 255, 255), RGBA(0,0,0,0));
+			}
+		} while (ctAfter == ctBefore);
+#endif
+#ifdef DIAG1571_LOG
+		{
+			extern u32 g1571Loops, g1571Overruns, g1571Overruns2MHz, g1571MaxCt;
+			unsigned loopCt = ctAfter - ctBefore;
+			g1571Loops++;
+			if (loopCt > 1)
+			{
+				g1571Overruns++;
+				if (pi1571.fast2MHz) g1571Overruns2MHz++;
+				if (loopCt > g1571MaxCt) g1571MaxCt = loopCt;
+			}
+		}
+#endif /* DIAG1571_LOG */		
+		ctBefore = ctAfter;
+
+
+		if ((playsound > 0) && headSoundCounter > 0)
+		{
+			headSoundFreqCounter--;		// Continue updating a GPIO non DMA sound.
+			if (headSoundFreqCounter <= 0)
+			{
+				headSoundFreqCounter = headSoundFreq;
+				headSoundCounter -= headSoundFreq * 8;
+				if (headSoundCounter <= 0)
+					iec_bus->OutputSound = 0;
+				else
+					iec_bus->OutputSound = !iec_bus->OutputSound;
+				iec_bus->RefreshOutSound(); /*FCP*/
+			}
+		}
+
+		if (uiRan && numberOfImages > 1)
+		{
+#if !defined (CMDHD_SUPPORT)
+			bool nextDisk = inputMappings->NextDisk();
+			bool prevDisk = inputMappings->PrevDisk();
+#else
+			// With the front panel layout the buttons are taken, so: PAGE UP /
+			// PAGE DOWN on a keyboard, or the exit button held (next image).
+			// (prevDisk is the one that goes to the next image in the caddy.)
+			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
+			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
+#endif
+			if (nextDisk)
+			{
+				pi1571.swapByUser = true;
+				pi1571.drive.Insert(diskCaddy.PrevDisk());
+#if defined(EXPERIMENTALZERO)
+				diskCaddy.Update();
+#endif
+#if defined(__CIRCLE__)
+				if (options.GetHeadLess())
+					diskCaddy.Update();
+#endif
+			}
+			else if (prevDisk)
+			{
+				pi1571.swapByUser = true;
+				pi1571.drive.Insert(diskCaddy.NextDisk());
+#if defined(EXPERIMENTALZERO)
+				diskCaddy.Update();
+#endif
+#if defined(__CIRCLE__)
+				if (options.GetHeadLess())
+					diskCaddy.Update();
+#endif
+			}
+#if not defined(EXPERIMENTALZERO)
+			else if (inputMappings->directDiskSwapRequest != 0)
+			{
+				for (caddyIndex = 0; caddyIndex < numberOfImagesMax; ++caddyIndex)
+				{
+					if (inputMappings->directDiskSwapRequest & (1 << caddyIndex))
+					{
+						DiskImage* diskImage = diskCaddy.SelectImage(caddyIndex);
+						if (diskImage && diskImage != pi1571.drive.GetDiskImage())
+						{
+							pi1571.swapByUser = true;
+							pi1571.drive.Insert(diskImage);
+							break;
+						}
+					}
+				}
+				inputMappings->directDiskSwapRequest = 0;
+			}
+#endif
+		}
+	}
+
+	iec_bus->SetFastSerialSRQ(false);
+	iec_bus->SetFastSerialData(false);
+	iec_bus->RefreshOuts1581();
+#ifdef DIAG1571_LOG
+	// 1571 diagnostics (test builds): SD:/pi1571-diag.txt
+	int Diag1571Format(char *text, int size);
+	g1571Diag = false;
+	char *text = g1571DiagText;
+	int n = Diag1571Format(text, G1571_DIAG_TEXT);
+	if (n > (int)G1571_DIAG_TEXT)
+		n = G1571_DIAG_TEXT;
+	FIL fp;
+	UINT written;
+	// Keep the two previous logs (a C128 reset also ends the emulation
+	// and would overwrite the log of what went wrong).
+	f_unlink("SD:/pi1571-diag-2.txt");
+	f_rename("SD:/pi1571-diag-1.txt", "SD:/pi1571-diag-2.txt");
+	f_rename("SD:/pi1571-diag.txt", "SD:/pi1571-diag-1.txt");
+	if (f_open(&fp, "SD:/pi1571-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+	{
+		f_write(&fp, text, n, &written);
+		f_close(&fp);
+	}
+#endif /* DIAG1571_LOG */
+#undef PMU1571
+
+	IEC_Bus::buttonStep = 1; // the browser reads the buttons on every pass
+	return exitReason;
+}
+
+#endif
+
 #if defined(PI1581SUPPORT)
 EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 {
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
+#ifdef DIAG1581_LOG
+void F81Reset();
+	F81Reset();
+#endif // DIAG1581_LOG
 	bool oldLED = false;
 	unsigned ctBefore = 0;
 	unsigned ctAfter = 0;
@@ -1586,11 +2234,11 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		numberOfImagesMax = 10;
 
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire();
+	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 #endif
 	diskCaddy.Display();
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Release();
+	ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 
 	inputMappings->directDiskSwapRequest = 0;
@@ -1690,10 +2338,31 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 #endif
 		inputMappings->CheckButtonsEmulationMode();
 
-		bool exitEmulation = inputMappings->Exit();
+		bool exitEmulation;
+		bool panelNextDisk = false;
+#if defined(CMDHD_SUPPORT)
+		if (PanelLayout())
+		{
+			// Same as the CMD HD: only the exit button leaves, ENTER does not.
+			// Held for a second it inserts the next selected image instead.
+			exitEmulation = PanelExitButton(numberOfImages > 1, panelNextDisk);
+#if not defined(EXPERIMENTALZERO) // review later
+			exitEmulation |= inputMappings->KeyboardEscape();
+#endif
+		}
+		else
+#endif		
+			exitEmulation = inputMappings->Exit();
 		bool exitDoAutoLoad = inputMappings->AutoLoad();
-
-
+#if defined(CMDHD_SUPPORT)
+		{
+			if (options.GetCMDUI() && PanelButtons(true))
+			{
+				pi1581.FullReset();
+				continue;
+			}
+		}
+#endif
 		bool reset = iec_bus->IsReset();
 		if (reset)
 			resetCount++;
@@ -1767,8 +2436,16 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 
 		if (numberOfImages > 1)
 		{
+#if !defined(CMDHD_SUPPORT)
 			bool nextDisk = inputMappings->NextDisk();
 			bool prevDisk = inputMappings->PrevDisk();
+#else
+			// With the front panel layout the buttons are taken, so: PAGE UP /
+			// PAGE DOWN on a keyboard, or the exit button held (next image).
+			// (prevDisk is the one that goes to the next image in the caddy.)
+			bool nextDisk = PanelLayout() ? inputMappings->KeyboardNextDisk() : inputMappings->NextDisk();
+			bool prevDisk = PanelLayout() ? (panelNextDisk || inputMappings->KeyboardPrevDisk()) : inputMappings->PrevDisk();
+#endif			
 			if (nextDisk)
 			{
 				pi1581.Insert(diskCaddy.PrevDisk());
@@ -1812,6 +2489,27 @@ EXIT_TYPE Emulate1581(FileBrowser* fileBrowser)
 		}
 
 	}
+#ifdef DIAG1581_LOG
+	// Fast serial diagnostics (not for merging): read pi1581-diag.txt on a PC.
+	{
+		int F81Format(char* text, int size);
+
+		static char text[600000];
+		int n = F81Format(text, sizeof(text));
+		if (n > (int)sizeof(text)) n = sizeof(text);
+		FIL fp;
+		UINT written;
+#if defined(__CIRCLE__)
+		if (f_open(&fp, "SD:/pi1581-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+#else
+		if (f_open(&fp, "pi1581-diag.txt", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK)
+#endif
+		{
+			f_write(&fp, text, n, &written);
+			f_close(&fp);
+		}
+	}
+#endif /* DIAG1581_LOG */
 	return exitReason;
 }
 #endif
@@ -1826,8 +2524,11 @@ void __not_in_flash_func(emulator)(void)
 
 	roms.lastManualSelectedROMIndex = 0;
 	diskCaddy.SetScreen(screen, screenLCD, &roms);
-	fileBrowser = new FileBrowser(inputMappings, &diskCaddy, &roms, &deviceID, options.DisplayPNGIcons(), screen, screenLCD, options.ScrollHighlightRate());
+	fileBrowser = new FileBrowser(inputMappings, &diskCaddy, &roms, &globalDeviceID, options.DisplayPNGIcons(), screen, screenLCD, options.ScrollHighlightRate());
 	pi1541.Initialise();
+#if defined(PI1571SUPPORT)
+	pi1571.Initialise();
+#endif
 
 	_m_IEC_Commands->SetAutoBootFB128(options.AutoBootFB128());
 	_m_IEC_Commands->Set128BootSectorName(options.Get128BootSectorName());
@@ -1848,7 +2549,7 @@ void __not_in_flash_func(emulator)(void)
 
 			iec_bus->LetSRQBePulledHigh();
 #if not defined(EXPERIMENTALZERO)
-			core0RefreshingScreen.Acquire();
+			core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 #endif
 			iec_bus->WaitMicroSeconds(100);
 
@@ -1860,7 +2561,7 @@ void __not_in_flash_func(emulator)(void)
 
 			fileBrowser->RefeshDisplay(); // Just redisplay the current folder.
 #if not defined(EXPERIMENTALZERO)
-			core0RefreshingScreen.Release();
+			ScreenLockTaken(0); core0RefreshingScreen.Release();
 #endif
 			selectedViaIECCommands = false;
 
@@ -1889,6 +2590,12 @@ void __not_in_flash_func(emulator)(void)
 					switch (updateAction)
 					{
 						case IEC_Commands::RESET:
+							// undo a SWAP 8/9: the reset moved the others back
+							if (globalDeviceID != resetDeviceID || options.GetDeviceID() != resetDeviceID)
+							{
+								options.SetDeviceID(resetDeviceID);
+								fileBrowser->ShowDeviceAndROM();
+							}
 							if (options.GetOnResetChangeToStartingFolder())
 								fileBrowser->DisplayRoot();
 							iec_bus->Reset();
@@ -2030,12 +2737,35 @@ extern int mount_new;
 			}
 			else
 			{
+				// Browse mode is off: stay silent on the bus, as if the drive
+				// were switched off, until an image is chosen. The buttons are
+				// only sampled by ReadBrowseMode, which SimulateIECUpdate would
+				// normally call, so do it here or they never respond. Auto
+				// mounting has to happen here as well for the same reason.
+				CheckAutoMountImage(exitReason, fileBrowser);
+				bool wasReset = false;
 				while (emulating == IEC_COMMANDS)
 				{
+					iec_bus->ReadBrowseMode();
+					bool inReset = iec_bus->IsReset();
+					if (wasReset && !inReset)
+					{
+						// The reset put the other drives back on their own
+						// numbers: undo a SWAP 8/9 here too.
+						if (globalDeviceID != resetDeviceID || options.GetDeviceID() != resetDeviceID)
+						{
+							options.SetDeviceID(resetDeviceID);
+							fileBrowser->ShowDeviceAndROM();
+						}
+						if (options.GetOnResetChangeToStartingFolder())
+							fileBrowser->DisplayRoot();
+						CheckAutoMountImage(EXIT_RESET, fileBrowser);
+					}
+					wasReset = inReset;
 #if defined(__CIRCLE__)
-extern char mount_img[256];
-extern char mount_path[256];
-extern int mount_new;
+					extern char mount_img[256];
+					extern char mount_path[256];
+					extern int mount_new;
 					FILINFO fi;
 					if (mount_new)
 					{
@@ -2054,7 +2784,7 @@ extern int mount_new;
 						else
 						{
 							DEBUG_LOG("%s: mount_path '%s' has no drive specifier!", __FUNCTION__, mount_path);
-						}	
+						}
 						if (f_chdir(mount_path) != FR_OK)
 							DEBUG_LOG("%s: chdir to '%s' failed", __FUNCTION__, mount_path);
 						else if (mount_new == 1)
@@ -2077,14 +2807,14 @@ extern int mount_new;
 								}
 							}
 						}
-						else if (mount_new == 2)/* .LST */
+						else if (mount_new == 2) /* .LST */
 						{
 							fileBrowser->FolderChanged();
 							fileBrowser->SelectLST(mount_img);
 							if (fileBrowser->SelectLST(mount_img))
 								fileBrowser->SetSelectionsMade(true);
 						}
-						mount_new = 0;						
+						mount_new = 0;
 					}
 #endif
 					fileBrowser->Update();
@@ -2096,8 +2826,13 @@ extern int mount_new;
 		}
 		else
 		{
+			const bool leftDrive = (emulating == EMULATING_1541 || emulating == EMULATING_1571 || emulating == EMULATING_1581);
 			if (emulating == EMULATING_1541)
 				exitReason = Emulate1541(fileBrowser);
+#if defined(PI1571SUPPORT)
+			else if (emulating == EMULATING_1571)
+				exitReason = Emulate1571(fileBrowser);
+#endif
 #if defined(PI1581SUPPORT)
 			else if (emulating == EMULATING_1581)
 				exitReason = Emulate1581(fileBrowser);
@@ -2105,33 +2840,130 @@ extern int mount_new;
 #if defined(CMDHD_SUPPORT)
 			else if (emulating == EMULATING_CMDHD)
 			{
+				cmdhdOwnDevice = 0;
 				exitReason = EmulateCMDHD(fileBrowser);
+				u8 hdNow = piCMDHD.GetDeviceNumber();	// before Eject, from HDOS's RAM
 				piCMDHD.Eject();
 				fileBrowser->SetSelectedDHD(nullptr, false);
+				// Leaving the CMD HD after one of its SWAPs: the other drive
+				// has the HD's number. Give it its own back, as for our own
+				// swap below - unless a bus reset already did.
+				u8 hdOwn = cmdhdOwnDevice;
+				if (exitReason != EXIT_RESET && hdOwn && hdNow >= 4 && hdNow != 30 && hdNow != hdOwn
+					&& IECSetupHardware())
+				{
+					SWAPLOG("[left the CMD HD on %u (its own number %u): the drive on %u gets %u back]\r\n",
+						(unsigned)hdNow, (unsigned)hdOwn, (unsigned)hdOwn, (unsigned)hdNow);
+					for (int i = 0; i < 40; ++i)
+					{
+						if (MoveOtherDrive(hdOwn, hdNow) || !swapBusy)
+							break;
+						IECDelayUs(50000);
+					}
+				}
 			}
 #endif
 			DEBUG_LOG("Exited emulation %d\r\n", exitReason);
+#if defined(CMDHD_SUPPORT)			
+			SWAPLOG("[left emulation, reason %d (%s), device %u]\r\n", (int)exitReason,
+				exitReason == EXIT_RESET ? "bus reset" : exitReason == EXIT_KEYBOARD ? "exit button" : "other",
+				(unsigned)globalDeviceID);
+			// A bus reset puts the other drives back on their own numbers,
+			// so undo a SWAP 8 as well or two drives answer as 8.
+			if (exitReason == EXIT_RESET && (globalDeviceID != resetDeviceID || options.GetDeviceID() != resetDeviceID))
+			{
+				options.SetDeviceID(resetDeviceID);
+				SWAPLOG("  swap undone, back to %u\r\n", (unsigned)globalDeviceID);
+			}
+			else if (leftDrive && globalDeviceID != (u8)options.GetDeviceID())
+			{
+				// Our drive goes away (another image, the CMD HD, the browser):
+				// like switching a drive off, so give the other drive its
+				// number back - otherwise it stays on ours and nothing is on
+				// 8. If the computer holds the bus, keep trying for 2s.
+				const u8 own = (u8)options.GetDeviceID();
+				SWAPLOG("  leaving the drive: undoing the swap\r\n");
+				// A program that holds CLK (GEOS, a turbo loader waiting for
+				// data) keeps the bus busy for as long as it runs. Each try
+				// waits 0.5 s for the bus, so give up after 3: 40 tries made
+				// EXIT take about 22 s.
+				for (int i = 0; i < 3 && globalDeviceID != own; ++i)
+				{
+					DriveSwapRaw(globalDeviceID);	// the drive on our own number takes its number back
+					if (globalDeviceID == own || !swapBusy)
+						break;
+					IECDelayUs(50000);
+				}
+				if (globalDeviceID != own)
+				{
+					SWAPLOG("  could not give the number back, the other drive stays put\r\n");
+					GlobalSetDeviceID(own);
+				}
+			}
+			SwapLogWrite();
+#endif			
 #ifdef HEAP_DEBUG
 			CMemorySystem::DumpStatus();
 #endif	
 
 			// Clearing the caddy now
 			//	- will write back all changed/dirty/written to disk images now
+#if defined(CMDHD_SUPPORT)
+			SWAPLOG("  taking the screen lock\r\n");
+			SwapLogWrite();
+#endif
 #if not defined(EXPERIMENTALZERO)
-			core0RefreshingScreen.Acquire();
+			// Not for ever: a lock that is never given back hung the whole Pi
+			// here (network too). Log who has it and carry on.
+			bool screenLocked = true;
+			{
+				u32 t0 = read32(ARM_SYSTIMER_CLO);
+				while (screenLockSite && (read32(ARM_SYSTIMER_CLO) - t0) < 2000000)
+					;
+				if (screenLockSite)
+					screenLocked = false;
+				else
+					core0RefreshingScreen.Acquire();
+			}
+			if (screenLocked)
+				ScreenLockTaken(__LINE__);
+#if defined(CMDHD_SUPPORT)
+			else
+			{
+				SWAPLOG("  SCREEN LOCK NOT FREE: held at line %u (core %u), going on without it\r\n",
+					(unsigned)(screenLockSite & 0xffffff), (unsigned)(screenLockSite >> 24));
+				SwapLogWrite();
+			}
+#endif
+#endif
+#if defined(CMDHD_SUPPORT)
+			SWAPLOG("  screen lock taken, emptying the caddy\r\n");
+			SwapLogWrite();
 #endif
 			if (diskCaddy.Empty())
 				iec_bus->WaitMicroSeconds(2 * 1000000);
+#if defined(CMDHD_SUPPORT)
+			SWAPLOG("  caddy emptied, waiting for the reset to end\r\n");
+			SwapLogWrite();
+#endif
 			iec_bus->WaitUntilReset();
 			emulating = IEC_COMMANDS;
+#if defined(CMDHD_SUPPORT)
+			SWAPLOG("  reset over, waiting for the buttons\r\n");
+			SwapLogWrite();
+#endif
 	
 			if ((exitReason == EXIT_RESET) && (options.GetOnResetChangeToStartingFolder() || selectedViaIECCommands))
 				fileBrowser->DisplayRoot(); // TO CHECK
 
 			inputMappings->WaitForClearButtons();
+#if defined(CMDHD_SUPPORT)
+			SWAPLOG("  buttons clear, back to the browser\r\n");
+			SwapLogWrite();
+#endif
 
 #if not defined(EXPERIMENTALZERO)
-			core0RefreshingScreen.Release();
+			if (screenLocked) { ScreenLockTaken(0); core0RefreshingScreen.Release(); }
 #endif
 		}
 	}
@@ -2366,8 +3198,9 @@ static void CheckOptions()
 	u32 heightScreen = screen->Height();
 	u32 xpos, ypos;
 
-	deviceID = (u8)options.GetDeviceID();
-	DEBUG_LOG("DeviceID = %d\r\n", deviceID);
+	globalDeviceID = (u8)options.GetDeviceID();
+	resetDeviceID = globalDeviceID;
+	DEBUG_LOG("DeviceID = %d\r\n", globalDeviceID);
 
 	const char* FontROMName = options.GetRomFontName();
 	if (FontROMName)
@@ -2431,6 +3264,27 @@ static void CheckOptions()
 			f_close(&fp);
 			//DEBUG_LOG("Read ROM %s from options\r\n", ROMName);
 		}
+	}
+#endif
+#if defined(PI1571SUPPORT)
+	{
+		// 1571 ROM (32 kB): ROM1571 from options.txt, else dos1571
+		const char* ROMName1571 = options.GetRomName1571();
+		if (ROMName1571 && FR_OK == f_open(&fp, ROMName1571, FA_READ))
+		{
+			UINT bytesRead;
+			SetACTLed(true);
+			res = f_read(&fp, roms.ROMImage1571, ROMs::ROM1571_SIZE, &bytesRead);
+			SetACTLed(false);
+			if (res == FR_OK && bytesRead == ROMs::ROM1571_SIZE)
+			{
+				strncpy(roms.ROMName1571, ROMName1571, 255);
+				roms.ROM1571Valid = true;
+				roms.UpdateLongestRomNameLen(strlen(roms.ROMName1571));
+			}
+			f_close(&fp);
+		}
+		DEBUG_LOG("1571 ROM %s: %s", ROMName1571, roms.ROM1571Valid ? "loaded" : "not found (D71 images will not run)");
 	}
 #endif
 #if defined(CMDHD_SUPPORT)
@@ -2639,13 +3493,13 @@ void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour,
 	{
 		RGBA BkColour = RGBA(0, 0, 0, 0xFF);
 
-		core0RefreshingScreen.Acquire();
+		core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
 
 		screenLCD->Clear(BkColour);
 		screenLCD->PrintText(false, x, y, (char*)message, textColour, backgroundColour);
 		screenLCD->SwapBuffers();
 
-		core0RefreshingScreen.Release();
+		ScreenLockTaken(0); core0RefreshingScreen.Release();
 	}
 #else
 	RGBA BkColour = RGBA(0, 0, 0, 0xFF);
@@ -2860,10 +3714,14 @@ extern "C"
 #endif
 		f_chdir("/1541");
 		_m_IEC_Commands->SetStarFileName(options.GetStarFileName());
-		GlobalSetDeviceID(deviceID);
+		GlobalSetDeviceID(options.GetDeviceID());
 
 		pi1541.drive.SetVIA(&pi1541.VIA[1]);
 		pi1541.VIA[0].GetPortB()->SetPortOut(iec_bus, xPortB_OnPortOut);
+#if defined(PI1571SUPPORT)
+		pi1571.drive.SetVIA(&pi1571.VIA[1]);
+		pi1571.VIA[0].GetPortB()->SetPortOut(iec_bus, xPortB_OnPortOut);
+#endif
 
 #if !defined(__CIRCLE__) && !defined(__PICO2__) && !defined(ESP32)
 		if (screenLCD)

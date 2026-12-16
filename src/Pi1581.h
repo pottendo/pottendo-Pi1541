@@ -36,6 +36,7 @@ public:
 	void Update();
 
 	void Reset();
+	void FullReset();
 
 	void SetDeviceID(u8 id);
 

@@ -9,10 +9,11 @@ splitIECLines = 1
 //invertIECOutputs = 0
 
 // If you are using a LCD screen then specify it here
-LCDName = ssd1306_128x64
+//LCDName = ssd1306_128x64
 //LCDName = ssd1306_128x32
 //LCDName = sh1106_128x64
 //LCDName = sh1107_128x128
+LCDName = sh1106_128x160
 // If you are using a LCD screen and you would like PageUp and PageDown keys to work with it (rather than the HDMI screen) then specify this option
 //KeyboardBrowseLCDScreen = 1
 
@@ -84,6 +85,13 @@ ROM2 = dos1541ii
 ROM1581 = dos1581
 //ROM1581 = JiffyDOS_1581.bin
 
+// Reference you 1571 ROM here
+ROM1571 = dos1571
+//ROM1571 = JiffyDOS_1571.bin
+// .d71 images run on it, D64On1571 = 1 runs .d64/.g64 on it as well
+//D64On1571 = 1
+
+
 // Printer
 // chose value > 0 to activate printer at startup, chose 4, 5 for printers, 6 will overrule driver below to mps1520 driver
 // if 0, printer completely disabled, cannot be enabled (default)
@@ -91,12 +99,12 @@ ROM1581 = dos1581
 printer = -4
 // Spool directory, where prints are being stored using the webui
 PrinterPath = prn-out
-// Driver: petlp, mps803, mps802, mps801, nl10
+// Driver: petlp, mps803, mps802, mps801, nl10, ultimate
 PrinterDriver = mps803
 // Printer DMA Sound
 PrinterSound = 1
-// Direct print Support, network name or IP address of your printer
-// PrinterName = my-printer.echt.org
+// Direct print Support, network name or IP address of your printer, use ipp://... or ipps://... prefix
+// PrinterName = ipps://my-printer.echt.org 
 
 // Enable RAMBoard emulation - 8k drive RAM expansion at 0x8000
 //RAMBOard = 1
@@ -123,6 +131,10 @@ ChargenFont = chargen		// 8 bit font file
 
 // Show the front panel lamps on the I2C LCD/OLED (1 = on, the default)
 CMDHDLcdLamps = 1
+// Half-cycle pacing for bit-banged turbos (GEOS 128, Wheels 128). 0 = off
+CMDHDHalfCycle = 0
+// Catch up short overruns and skip housekeeping in turbo code. 0 = off
+CMDHDTimingFix = 1
 
 // Front panel buttons. The real CMD HD has four: SWAP 8, SWAP 9,
 // WRITE PROTECT and RESET. Button 5 exits emulation (not a CMD HD function).
@@ -132,6 +144,8 @@ CMDHDButtonSwap9 = 2
 CMDHDButtonWP = 3
 CMDHDButtonReset = 4
 CMDHDButtonExit = 5
+// switch to CMD-alike UI for 1541/1581 emulators, enables SWAP function
+CMDUI = 0
 
 ///////////////////////////////// Pi1541 Behavior
 // The rate (in seconds) a long selection is scrolled
