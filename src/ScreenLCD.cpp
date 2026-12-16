@@ -39,11 +39,13 @@ void ScreenLCD::Open(u32 widthDesired, u32 heightDesired, u32 colourDepth, int B
 		heightDesired = 64;
 	if ((LCDType == LCD_1107_128x128) && (heightDesired > 128))
 		heightDesired = 128;
+	if ((LCDType == LCD_1106_128x160) && (heightDesired > 160))
+		heightDesired = 160;
 
 	width = widthDesired;
 	height = heightDesired;
 	useCBMFont = luseCBMFont;
- 
+  
 #if !defined(CIRCLE_HMI)	
 	ssd1306 = new SSD1306(BSCMaster, LCDAddress, width, height, LCDFlip, LCDType);
 #else

@@ -87,10 +87,16 @@ void SSD1306::InitHardware()
 	SendCommand(0x80);	// upper nibble is rate, lower nibble is divisor
 
 	SendCommand(SSD1306_ENABLE_CHARGE_PUMP);	// 0x8D Enable charge pump regulator
-	SendCommand(0x14);  // external = 0x10 internal = 0x14
+	if (type == LCD_1106_128x160)
+		SendCommand(0x10);  // SH1106 128x160 needs different charge pump setting
+	else
+		SendCommand(0x14);  // external = 0x10 internal = 0x14
 
 	SendCommand(SSD1306_CMD_SET_MEMORY_ADDRESSING_MODE);  // 0x20	Set Memory Addressing Mode
-	SendCommand(0x10);	// 10 - Page Addressing Mode for SH1106 compatibility
+	if (type == LCD_1106_128x160)
+		SendCommand(0x00);  // SH1106 128x160 uses horizontal addressing mode
+	else
+		SendCommand(0x10);	// 10 - Page Addressing Mode for SH1106 compatibility
 
 	Home();
 
@@ -139,7 +145,7 @@ void SSD1306::SetDataPointer(u8 page, u8 col)
 	if (col > width-1) { col = width-1; }
 	if (page > height/8-1) { page = height/8-1; }
 
-	if (type == LCD_1106_128x64)
+	if (type == LCD_1106_128x64 || type == LCD_1106_128x160)
 		col += 2;	// sh1106 uses columns 2..129
 
 	SendCommand(SSD1306_CMD_SET_PAGE | page);		// 0xB0 page address

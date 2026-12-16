@@ -390,6 +390,11 @@ void Options::Process(char* buffer)
 				i2cLcdModel = LCD_1107_128x128;
 				i2cLcdModelName = "LCD_1107_128x128";
 			}
+			else if (strcasecmp(pValue, "sh1106_128x160") == 0)
+			{
+				i2cLcdModel = LCD_1106_128x160;
+				i2cLcdModelName = "LCD_1106_128x160";
+			}
 			else 
 			{
 				i2cLcdModel = LCD_UNKNOWN;
