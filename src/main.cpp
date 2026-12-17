@@ -2525,7 +2525,7 @@ void __not_in_flash_func(emulator)(void)
 	Keyboard* keyboard = Keyboard::Instance();
 #endif
 	EXIT_TYPE exitReason = EXIT_UNKNOWN;
-
+	bool emu_running = true;
 	roms.lastManualSelectedROMIndex = 0;
 	diskCaddy.SetScreen(screen, screenLCD, &roms);
 	fileBrowser = new FileBrowser(inputMappings, &diskCaddy, &roms, &globalDeviceID, options.DisplayPNGIcons(), screen, screenLCD, options.ScrollHighlightRate());
@@ -2541,7 +2541,7 @@ void __not_in_flash_func(emulator)(void)
 	_m_IEC_Commands->SetCDSlashSlashToRoot(options.CDSlashSlashToRoot() != 0);
 
 	emulating = IEC_COMMANDS;
-	while (1)
+	while (emu_running)
 	{
 		if (emulating == IEC_COMMANDS)
 		{
@@ -2689,6 +2689,14 @@ extern int mount_new;
 					FILINFO fi;
 					if (mount_new)
 					{
+						if (mount_new == 10)	// 10 == exit emulator
+						{
+							emu_running = false;
+							DEBUG_LOG("%s: ending emulator stopped on user request", __FUNCTION__);
+							mount_new = 0;
+							emulating = NONE;
+							break;
+						}
 						DEBUG_LOG("%s: webserver requests to mount in dir '%s' img '%s'", __FUNCTION__, mount_path, mount_img);
 						char *t = strchr(mount_path, ':');
 						if (t)

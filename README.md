@@ -74,7 +74,8 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 5
-- Add Enable/Disable network printing via WebUI, new UI controls
+- Added Enable/Disable of drive emulation, new UI control (use case: printer-only)
+- Added Enable/Disable network printing via WebUI, new UI controls
 - JiffyDOS support ($, Read) in IEC Emulation
   
 V2.5Beta 4

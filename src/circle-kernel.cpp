@@ -486,7 +486,6 @@ void CKernel::display_networkstat(void)
 	// DisplayMessage clears the whole LCD. While a drive is being emulated
 	// only its status line is ever redrawn, so the message stayed until the
 	// image was left and chosen again. Only show it in the browser then.
-	extern EmulatingMode emulating;	// declared like this further down too
 	if (options.GetCMDUI() && (emulating != IEC_COMMANDS))
 	{
 		log("%s", buf);
@@ -785,7 +784,6 @@ void CKernel::lcd_showheadless(void)
 	if (options.DisplayTemperature())
 		GetTemperature(temp);
 #if defined(CMDHD_SUPPORT)
-	extern EmulatingMode emulating;
 	extern void UpdateLCDLamps(void);
 	extern void UpdateLCD(const char *track, unsigned temp);
 	extern void lcd_show_drive(bool &refreshLCDStatusDisplay);
@@ -870,6 +868,8 @@ void Pi1541Cores::IPIHandler(unsigned nCore, unsigned nIPI)
 	if (nIPI == IPI_ACTIVATE_CORE)
 	{
 		DEBUG_LOG("%s: activating core %d", __FUNCTION__, nCore);
+		if (nCore == 1)
+			core1activated = 1;
 		if (nCore == 2)
 			core2activated = 1;
 		if (nCore == 3)
@@ -892,9 +892,27 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 	unsigned long wakes_prn = 0;
 	switch (core) {
 		case EMULATOR_CORE:
-		Kernel.log("%s: emulator on core %d", __FUNCTION__, core);
-		logger.finished_booting("emulator core");
-		emulator();
+			do
+			{
+				logger.finished_booting("emulator core");
+				// Core 3 waits here until activated.
+				while (core1activated == 0)
+				{
+					DataMemBarrier();
+					WaitForEvent();
+					wakes_prn++;
+				}
+				DataMemBarrier();
+				DEBUG_LOG("%s: emulator wakeup (%ld wakes)", __FUNCTION__, wakes_prn);
+				Kernel.log("%s: emulator on core %d", __FUNCTION__, core);
+				emulator();
+				core1activated = 0;
+				if (screenLCD)
+				{
+					screenLCD->Clear(0);
+					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
+				}
+			} while (true);
 		break;
 	case NET_CORE:
 		run_net = Kernel.setup_network(core);

@@ -131,8 +131,8 @@ static void test_raster(const char *configured, u8 id, const char *expected_driv
     vice_finishes = ultimate_finishes = petlp_finishes = 0;
     Printer printer(id, true);
     assert(printer.get_deviceid() == expected_id);
-    assert(printer.get_driver() == (std::string(expected_driver) == "vice"
-                                       ? expected_model : expected_driver));
+    assert(printer.get_driver() == expected_driver);
+    assert(printer.get_printer_model() == expected_model);
     printer.add2buffer('A', 0);
     printer.add2buffer('B', 7);
     std::string result;

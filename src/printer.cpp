@@ -87,7 +87,7 @@ Printer::Printer(u8 ID, bool activate)
     }
     else if ((driver == "ultimate-cbm") || (driver == "ultimate-epson") || (driver == "ultimate-ibmpp") || (driver == "ultimate-ibmgp"))
     {
-        printer_model = driver;
+        printer_model = driver == "ultimate-epson" ? "epsonfx80" : driver.substr(9);
         driver = "ultimate";
     }
     else if ((driver == "mps801") || (driver == "mps802") || (driver == "mps803") || (driver == "nl10"))

@@ -1777,8 +1777,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		}
 		GetTemperature(temp);
 		CString *t = Kernel.get_timer()->GetTimeString();
-		String.Format("Drive ID: <i>%d</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
-				 _m_IEC_Commands->GetDeviceId(),
+		String.Format("Drive ID: <i>%s</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
+				 ((emulating == NONE) ? "off" : to_string(_m_IEC_Commands->GetDeviceId()).c_str()),
 				 din,
 				 (printer ? (printer->get_deviceid()) : 0),
 				 (printer ? printer->get_printer_model().c_str() : options.GetPrDriver()),
@@ -1875,7 +1875,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		string msg = "", msg2 = "";
 		string enDr, enCMDUI;
 
-		enDr = "checked";
+		enDr = (emulating == NONE ) ? "" : "checked";
 		enCMDUI = options.GetCMDUI() ? "checked" : "";
 		if (GetMultipartFormPart(&pPartHeader, &pPartData, &nPartLength))
 		{
@@ -1922,6 +1922,7 @@ void UpdateLCD(const char* track, unsigned temperature);
 					if (strncmp(val, "1", 1) == 0)
 					{
 						enDr = "checked";
+						Kernel.activate_core(1);
 						DEBUG_LOG("%s: Drive enabled", __FUNCTION__);
 					}
 					else 
@@ -2363,9 +2364,16 @@ void UpdateLCD(const char* track, unsigned temperature);
 				options.SetPrDriver((char *)drv);
 				if (printer)
 				{
+					int r = 5;
 					printer->set_running(false);
-					MsDelay(400);
+					while (printer && r--)
+						MsDelay(100);
 					Kernel.activate_core(3);
+					r = 5;
+					while (!printer && r--)
+						MsDelay(100);
+					if (!printer)
+						DEBUG_LOG("%s: printer not available after waiting.", __FUNCTION__);
 				}
 			} 
 		}

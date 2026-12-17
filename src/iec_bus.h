@@ -35,9 +35,11 @@
 //ROTARY: Removed for rotary encoder support - 12/23/2025 by hgryska
 //#include "dmRotary.h"
 #if defined(__CIRCLE__)
-	extern unsigned out_pr1;
+#include "types.h"
+extern volatile EmulatingMode emulating;
+extern unsigned out_pr1;
 #else
-	const unsigned out_pr1 = 0;
+const unsigned out_pr1 = 0;
 #endif
 
 #define INPUT_BUTTON_DEBOUNCE_THRESHOLD 20000
@@ -686,8 +688,8 @@ public:
 #else
 	inline void RefreshOuts1541(void)
 	{
-#if defined(__CIRCLE__)		
-		if (device_id < 8)
+#if defined(__CIRCLE__)
+		if ((device_id < 8) && (emulating != NONE))
 		{
 			out_pr1 = AtnaDataSetToOut | DataSetToOut | (ClockSetToOut << 1);	
 			return;
