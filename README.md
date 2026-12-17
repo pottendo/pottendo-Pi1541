@@ -73,6 +73,10 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 
 ## News V2.5 vs. V2.4
 
+V2.5Beta 5
+- Add Enable/Disable network printing via WebUI, new UI controls
+- JiffyDOS support ($, Read) in IEC Emulation
+  
 V2.5Beta 4
 - Add a dos1571 to the release package
 - Control debug/tracing for 1571/81/Swap in defs.h
@@ -317,7 +321,10 @@ ROM1571 = dos1571
 printer = 0
 // Spool directory, where prints are being stored using the webui
 PrinterPath = prn-out
-// Driver: petlp, mps803, mps802, mps801, nl10, ultimate, ignored when printer = 6 (plotter)
+// Drivers: petlp, 
+// from Vice: mps803, mps802, mps801, nl10, 
+// from Ultimate: ultimate-cbm, ultimate-epson, ultimate-ibmpp, ultimate-ibmgp
+// ignored when printer = 6 (plotter)
 PrinterDriver = mps803  
 // Printer DMA Sound
 PrinterSound = 1
@@ -344,6 +351,10 @@ PrinterSound = 1
 
 // Show the front panel lamps on the I2C LCD/OLED (1 = on, the default)
 CMDHDLcdLamps = 1
+// Half-cycle pacing for bit-banged turbos (GEOS 128, Wheels 128). 0 = off
+CMDHDHalfCycle = 0
+// Catch up short overruns and skip housekeeping in turbo code. 0 = off
+CMDHDTimingFix = 1
 
 // Front panel buttons. The real CMD HD has four: SWAP 8, SWAP 9,
 // WRITE PROTECT and RESET. Button 5 exits emulation (not a CMD HD function).

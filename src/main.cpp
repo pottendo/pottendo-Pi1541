@@ -1266,6 +1266,9 @@ EmulatingMode BeginEmulating(FileBrowser* fileBrowser, const char* filenameForIc
 			return EMULATING_CMDHD;
 		}
 		DEBUG_LOG("%s: Failed to attach %s", __FUNCTION__, imagePath);
+		fileBrowser->ClearSelections();
+		DisplayMessage(0,0,true,"ROM not found", 0xffffff, 0x0);
+		return IEC_COMMANDS;
 	}
 #endif
 	DiskImage* diskImage = diskCaddy.SelectFirstImage();
@@ -1291,6 +1294,8 @@ EmulatingMode BeginEmulating(FileBrowser* fileBrowser, const char* filenameForIc
 			{
 				DEBUG_LOG("%s: no 1571 ROM (ROM1571 / dos1571), cannot run %s", __FUNCTION__, diskImage->GetName());
 				inputMappings->WaitForClearButtons();
+				fileBrowser->ClearSelections();
+				DisplayMessage(0,0,true,"ROM not found", 0xffffff, 0x0);
 				return IEC_COMMANDS;
 			}
 			if (use1571)

@@ -1777,12 +1777,13 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		}
 		GetTemperature(temp);
 		CString *t = Kernel.get_timer()->GetTimeString();
-		String.Format("Drive ID: <i>%d</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
+		String.Format("Drive ID: <i>%d</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
 				 _m_IEC_Commands->GetDeviceId(),
 				 din,
 				 (printer ? (printer->get_deviceid()) : 0),
-				 options.GetPrDriver(),
+				 (printer ? printer->get_printer_model().c_str() : options.GetPrDriver()),
 				 (printer ? (printer->running() ? "on" : "off") : "off"),
+				 (printer ? (printer->get_dprint() ? "on" : "off") : "off"),
 				 (printer ? (printer->running() ? (string(", spooled: <i>") + to_string(printer->get_spooled()) + "b</i>").c_str() : "") : ""),
 				 temp / 1000,
 				 CPUThrottle.GetClockRate() / 1000000L,
@@ -1872,6 +1873,10 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		const u8 *pPartData;
 		unsigned nPartLength;
 		string msg = "", msg2 = "";
+		string enDr, enCMDUI;
+
+		enDr = "checked";
+		enCMDUI = options.GetCMDUI() ? "checked" : "";
 		if (GetMultipartFormPart(&pPartHeader, &pPartData, &nPartLength))
 		{
 			//DEBUG_LOG("%s: options upload requested, header = '%s'", __FUNCTION__, pPartHeader);
@@ -1885,18 +1890,49 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			else
 				msg = string("Failed to write <i>") + dfn + "</i><br />";
 		}
-		if (strncmp(pParams, "[SELUI]&", 8) == 0)
+
+		else if (strncmp(pParams, "[TOGGLE]&", 9) == 0)
 		{
-			extern void UpdateLCD(const char *track, unsigned temp);
-			const char *ui = pParams + 8;
-			DEBUG_LOG("%s: UI selection requested, ui = '%s'", __FUNCTION__, ui);
-			if (strncmp(ui, "Pi1541", 6) == 0)
-				options.SetCMDUI(0);
-			else if (strncmp(ui, "CMD-UI", 6) == 0)
-				options.SetCMDUI(1);
-			msg += string("UI set to <i>") + ui + "</i><br />";
-			UpdateLCD(nullptr, 0);
-			diskCaddy.Update(true); // force update of LCD and webserver UI
+			const char *element = pParams + 9;
+			const char *val = strchr(element, '&');
+			if (val)
+			{
+				*const_cast<char *>(val) = '\0';
+				val++;
+				DEBUG_LOG("%s: Toggle requested, element = '%s', val = '%s'", __FUNCTION__, element, val);
+				if (strncmp(element, "UI", 2) == 0)
+				{
+					if (strncmp(val, "1", 1) == 0)
+					{
+						options.SetCMDUI(1);
+						enCMDUI = "checked";
+					}
+					else
+					{
+						options.SetCMDUI(0);
+						enCMDUI = "";
+					}
+					msg += string("UI set to <i>") + (strncmp(val, "1", 1) == 0 ? "CMD-UI" : "Pi1541") + "</i><br />";
+void UpdateLCD(const char* track, unsigned temperature);
+					UpdateLCD(nullptr, 0);
+					diskCaddy.Update(true); // force update of LCD and webserver UI
+				}
+				else if (strncmp(element, "drive", 5) == 0)
+				{
+					if (strncmp(val, "1", 1) == 0)
+					{
+						enDr = "checked";
+						DEBUG_LOG("%s: Drive enabled", __FUNCTION__);
+					}
+					else 
+					{
+						enDr = "";
+						DEBUG_LOG("%s: Drive disabled", __FUNCTION__);
+						mount_new = 10; // indicate to end emulator
+					}
+					msg += string("Drive ") + (strncmp(val, "1", 1) == 0 ? "enabled" : "disabled") + "<br />";
+				}
+			}
 		}
 		else if (strncmp(pParams, "[SELID]&", 8) == 0)
 		{
@@ -1913,7 +1949,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		dfn = "SD:/config.txt";
 		read_file(dfn, msg2, config);
 		msg += msg2;
-		String.Format(s_edit_config, msg.c_str(), options.c_str(), config.c_str(), Kernel.get_version(), mem.c_str());
+		String.Format(s_edit_config, msg.c_str(), enCMDUI.c_str(), enDr.c_str(), options.c_str(), config.c_str(), Kernel.get_version(), mem.c_str());
 		pContent = (const u8 *)(const char *)String;
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
@@ -2276,6 +2312,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		string p = "";
 		string pbn = "";
 		string pv = "";
+		string enPr = "";
+		string enDPr = "";
 		save_CD scwd(Printer::def_prefix.c_str(), def_prefix);
 		//DEBUG_LOG("%s: def_prefix web = %s", __FUNCTION__, def_prefix.c_str());
 		if (printer)
@@ -2300,6 +2338,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				if (extension != string::npos)
 					pv.insert(extension, "-1");
 			}
+			enPr = printer->running() ? "checked" : "";
+			enDPr = printer->get_dprint() ? "checked" : "";
 		}
 		else
 		{
@@ -2310,21 +2350,62 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		{
 			const char *drv = &pParams[12]; // security issue
 			DEBUG_LOG("%s: selected '%s'", __FUNCTION__, drv);
-			options.SetPrDriver((char *)drv);
-			if (printer)
+			if (strncmp(drv, "toggle-dprint", 14) == 0)
 			{
-				printer->set_running(false);
-				MsDelay(400);
-				Kernel.activate_core(3);
+				if (printer)
+				{
+					printer->enable_dprint = !printer->enable_dprint;
+					DEBUG_LOG("%s: network printing %s, %p", __FUNCTION__, printer->get_dprint() ? "enabled" : "disabled", printer);
+				}
+			}
+			else
+			{
+				options.SetPrDriver((char *)drv);
+				if (printer)
+				{
+					printer->set_running(false);
+					MsDelay(400);
+					Kernel.activate_core(3);
+				}
 			} 
 		}
-		if (strcmp(pParams, "[TOGGLE]") == 0)
+		if (strncmp(pParams, "[TOGGLE]&", 9) == 0)
 		{
-			if (printer)
-				printer->set_running(false);
-			else
+			const char *what = &pParams[9]; // security issue
+			const char *val = strrchr(what, '&');
+			bool v = false;
+			if (val)
+				v = (*(val + 1) == '1');
+			DEBUG_LOG("%s: toggling '%s' val = %d", __FUNCTION__, what, v);
+			if (!printer)
+			{
+				int r = 5;
 				Kernel.activate_core(3);
-		} 
+				while (!printer && r--)
+					MsDelay(100);
+				if (!printer)
+					DEBUG_LOG("%s: printer not available after waiting.", __FUNCTION__);
+			}
+			// printer can change if activated on other core
+			if (printer)
+			{
+				if (strncmp(what, "directPrint", 11) == 0)
+					printer->enable_dprint = v;
+				enDPr = printer->get_dprint() ? "checked" : "";
+				enPr = printer->running() ? "checked" : "";
+				if (strncmp(what, "printer", 7) == 0)
+				{
+					if (v)
+						enPr = "checked";
+					else
+					{
+						enPr = "";
+						enDPr = "";
+						printer->set_running(v);
+					}
+				}
+			}
+		}
 		else if (strcmp(pParams, "[DOWNLOAD]") == 0)
 		{
 			if (printer) 
@@ -2342,7 +2423,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			msg += "Deleted printer spooler";
 		}
 		generate_prpreview(pg, options.GetPrPath(), pv);
-		String.Format(s_print, msg.c_str(), pbn.c_str(), pg.c_str(), Kernel.get_version(), mem.c_str());
+		String.Format(s_print, msg.c_str(), enPr.c_str(), enDPr.c_str(), pbn.c_str(), pg.c_str(), Kernel.get_version(), mem.c_str());
 		pContent = (const u8 *)(const char *)String;
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
