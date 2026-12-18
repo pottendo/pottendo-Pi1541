@@ -110,6 +110,7 @@ const int FAST_BOOT_CYCLES = 1003061;
 #define SNOOP_CD_JIFFY_DRIVEONLY 0xEA16
 
 volatile EmulatingMode emulating;
+void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
 typedef void(*func_ptr)();
 
@@ -1390,8 +1391,6 @@ void CheckAutoMountImage(EXIT_TYPE reset_reason , FileBrowser* fileBrowser)
 		}
 	}
 }
-
-void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour, u32 backgroundColour);
 
 #if defined(CMDHD_SUPPORT)
 // The front panel layout replaces the browser's disk swapping buttons.
