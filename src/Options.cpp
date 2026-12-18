@@ -130,6 +130,7 @@ bool TextParser::ParseComment()
 Options::Options(void)
 	: TextParser()
 	, deviceID(8)
+	, driveStartDisabled(false)
 	, onResetChangeToStartingFolder(0)
 	, extraRAM(0)
 	, RAMBOard(0)
@@ -469,6 +470,11 @@ void Options::Process(char* buffer)
 		invertIECInputs = false;
 		// If using non split lines then only the 1st bus master can be used (as ATN is using the 2nd)
 		i2cBusMaster = 0;
+	}
+	if (deviceID < 0)
+	{
+		driveStartDisabled = true;
+		deviceID *= -1;
 	}
 }
 extern void GlobalSetDeviceID(u8 id);

@@ -66,7 +66,8 @@ SoundOnGPIOFreq = 150 // Frequency of buzz in Hz
 ////////////////////////// Emulation Section 
 
 // If you would like to change the drive number then specify it here (8 is the default)
-//deviceID = 9
+// chose value < 0 to prepare the drive but don't startup, chose e.g. -8, -9, -10, -11, can be later activated by WebUI
+deviceID = 8
 
 // By default Pi1541 will search the root of the SD card for a ROM file and use this for ROM1.
 // The first file found with either of the following names will be used; d1541.rom, dos1541, d1541II, Jiffy.bin

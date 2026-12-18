@@ -74,6 +74,8 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 5
+- Show emulator in stats
+- Support startup with disabled drive by chosing a deviceID < 0, e.g. -8, -9,...
 - Added Enable/Disable of drive emulation, new UI control (use case: printer-only)
 - Added Enable/Disable network printing via WebUI, new UI controls
 - JiffyDOS support ($, Read) in IEC Emulation
@@ -280,10 +282,11 @@ _Note_: not all error cases of e.g. wrongly supplied paths could be handled, so 
 The following options control new functions available:
 | Option      | Value  | Purpose                                  |Default|Comment |
 | ----------- | ------ | ---------------------------------------- |--------|--------|
+| deviceID | 8, 9, 10, 11 | enable drive by selecting the device ID, use -8, -9,... to prepare but start disabled| 8 | disble for printer-only use case|
 | ROM1571 | string | defines filename for 1571 ROM | "dos1571" ||
 | D64On1571 | 0 or 1 | if 1, D64 mounts also launch the 1571 emulator | 0 ||
 | SoundOnGPIO | 0 or 1 or -1 | 0: DMA Sound, 1: GPIO Sound, -1: Sound off |0||
-| printer     | 0 or 4,5,6 | enable printer at start by selecting a devide ID, use -4, -5, -6 to intialize but don't start |0| can be activated/deactivated via the WebUI, 6 selects mps1520 driver |
+| printer     | 0 or 4,5,6 | enable printer at start by selecting a device ID, use -4, -5, -6 to intialize but don't start |0| can be activated/deactivated via the WebUI, 6 selects mps1520 driver |
 | PrinterPath | string | controls spool directory | prn-out | prefixed with `SD:/1541/`|
 | PrinterDriver | string | mps803,mps802,mps801,mps1520,nl10,petlp,ultimate | mps803 | outputs PDF/PNG or postscript (petlp) in the spool directory|
 | PrinterSound | 0 or 1 | enable DMA sound output on the Pi's 3.5mm jack | 0 ||
@@ -438,6 +441,7 @@ Log outputs of boot and recent debug messages. Controlled via `cmdline.txt` -> `
 - Up to 3 USB drives show up, should be possible to have 4, but it didn't work in my setup: error FR_NOT_READY (3)
 - D81 LST mounted set. Changing images works; but if one just loads '$' then always the directory of the first image is loaded from the host.
 - PiZero2W won't run stable with HDMI enabled @1400 Mhz -> keep HDMI disabled (`DisableHDMI = 1`) or reduce clock-speed in `config.txt`.
+- Status in WebUI not always reflects recent changes: e.g. printer on/off, drive on/off, etc. Just redraw the page, then all presented data is correct.
 
 # Checkout & Build
 

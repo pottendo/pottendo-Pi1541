@@ -47,7 +47,8 @@ public:
 
 	void Process(char* buffer);
 
-	inline unsigned int GetDeviceID() const { return deviceID; }
+	inline int GetDeviceID() const { return deviceID; }
+	inline bool GetDriveStartDisabled() const { return driveStartDisabled; }
 	void SetDeviceID(unsigned int id);
 	inline unsigned int GetOnResetChangeToStartingFolder() const { return onResetChangeToStartingFolder; }
 	inline const char* GetAutoMountImageName() const { return autoMountImageName; }
@@ -178,7 +179,7 @@ public:
 	inline unsigned int GetHealthMonitor() const { return noHealthMonitor; }
 	inline unsigned int GetDHCP() const { return useDHCP; }
 	inline float GetTZ() const { return TZ; }
-	inline unsigned int GetPrinter(void) const { return printer; }
+	inline int GetPrinter(void) const { return printer; }
 	inline void SetPrinter(unsigned p) { printer = p; }
 	inline const char *GetPrPath(void) const { return prpath; }
 	inline const char *GetPrDriver(void) const { return prdriver; }
@@ -199,7 +200,8 @@ public:
 	static float GetFloat(char* pString);
 
 private:
-	unsigned int deviceID;
+	int deviceID;
+	bool driveStartDisabled;
 	unsigned int onResetChangeToStartingFolder;
 	unsigned int extraRAM;
 	unsigned int RAMBOard;
@@ -312,7 +314,7 @@ private:
 	float TZ;
 
 	// printer
-	unsigned int printer;
+	int printer;
 	char prpath[256];
 	char prdriver[16];
 	unsigned int PrinterSound;

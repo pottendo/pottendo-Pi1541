@@ -1777,8 +1777,9 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		}
 		GetTemperature(temp);
 		CString *t = Kernel.get_timer()->GetTimeString();
-		String.Format("Drive ID: <i>%s</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
+		String.Format("Drive ID: <i>%s%s</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
 				 ((emulating == NONE) ? "off" : to_string(_m_IEC_Commands->GetDeviceId()).c_str()),
+				 ((emulating == EMULATING_1541 ? ", 1541 Emulator" : (emulating == EMULATING_1571 ? ", 1571 Emulator" : (emulating == EMULATING_1581 ? ", 1581 Emulator" : (emulating == EMULATING_CMDHD ? ", CMDHD Emulator" : ""))))),
 				 din,
 				 (printer ? (printer->get_deviceid()) : 0),
 				 (printer ? printer->get_printer_model().c_str() : options.GetPrDriver()),

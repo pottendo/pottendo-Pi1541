@@ -892,6 +892,16 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 	unsigned long wakes_prn = 0;
 	switch (core) {
 		case EMULATOR_CORE:
+			if (options.GetDriveStartDisabled())
+			{
+				DEBUG_LOG("%s: drive start disabled by options", __FUNCTION__);
+				if (screenLCD)
+				{
+					screenLCD->Clear(0);
+					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
+				}
+				core1activated = 0;
+			}
 			do
 			{
 				logger.finished_booting("emulator core");
