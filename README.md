@@ -4,15 +4,33 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
 
 ## Table of Contents
 
-- [What is pottendo-Pi1541](#whats-pottendo-pi1541-vs-pi1541)
-- [Installation](#Installation)
-- [Status & Details](#status--details)
-  - [PiCMD](#picmd-emulation)
-  - [Printer](#printer-emulation)
+- [pottendo-Pi1541 V2.4](#pottendo-pi1541-v24)
+  - [Table of Contents](#table-of-contents)
+- [What's pottendo-Pi1541 vs. Pi1541](#whats-pottendo-pi1541-vs-pi1541)
+  - [News V2.5 vs. V2.4](#news-v25-vs-v24)
+- [Installation](#installation)
+  - [Hardware](#hardware)
+- [Status \& Details](#status--details)
+  - [PiCMD Emulation](#picmd-emulation)
+    - [New UI, Buttons, SWAP](#new-ui-buttons-swap)
+  - [Printer Emulation](#printer-emulation)
   - [Compatibility](#compatibility)
-- [Options](#additional-options-in-optionstxt)
-- [Checkout & Build](#checkout--build)
-- [Changelog](#history)
+  - [Misc](#misc)
+  - [What will not come](#what-will-not-come)
+  - [Webserver \& network](#webserver--network)
+- [Additional Options in `options.txt`](#additional-options-in-optionstxt)
+- [Galery](#galery)
+- [Know Bugs](#know-bugs)
+- [Checkout \& Build](#checkout--build)
+  - [Pi Bootfiles](#pi-bootfiles)
+  - [Networking](#networking)
+  - [Building the original version](#building-the-original-version)
+  - [Internals](#internals)
+- [Disclaimer](#disclaimer)
+- [History](#history)
+  - [News V2.4 vs. V2.3.1](#news-v24-vs-v231)
+  - [News V2.3.1 vs. V2.3](#news-v231-vs-v23)
+  - [News V2.3 vs V2.1](#news-v23-vs-v21)
 - [Pi1541](#pi1541)
 
 # What's pottendo-Pi1541 vs. Pi1541
@@ -74,6 +92,8 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 5
+- Fix support of multiple ROMs on PiZero
+- Move network again to core0 and optimize temperature further - should be now equal to legacy (for same functionality; i.e. network: +~6C, printer: +6C. both can be disabled at runtime, see below.
 - Show emulator in stats
 - Support startup with disabled drive by chosing a deviceID < 0, e.g. -8, -9,...
 - Added Enable/Disable of drive emulation, new UI control (use case: printer-only)
@@ -86,7 +106,7 @@ V2.5Beta 4
 - Support d71 image creation from webbrowser
 - Show preview in different colors dependent on image types
 - Image preview of D71 amd IMD (CP/M) diskimages, AI assisted code
-- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to F@1erlight
+- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to @F1erlight
 - New 1571 emulation, Credits to @F1erlight
 
 V2.5Beta 3
@@ -394,46 +414,48 @@ useDHCP = 1 // get network config automatically, else set to '0' and define stat
 
 # Galery
 
-![](docs/upload-manage.png)
-<br />
-
-Note: checking the <i>Automount-image</i> checkbox, uploads and overrides the default automount image automatically inserts it in the caddy. This allows an efficient development workflow, IMHO.
-
-When uploading directories, the browser may ask if you're sure. You still need to click the `Upload Directory` button to really upload!
-
-![](docs/mount.png)
-
-<br />
-
-![](docs/mount-cmdhd.png)
-
-Select image for preview and mount it.
-<br />
-
-Printer page including preview.
-
-|||
-|--|--|
-|![](docs/plotter.png)|![](docs/mps803.png)|
-|![](docs/geosprint.png)|![](docs/colorprint.png)|
-
-
-<br />
-
-![](docs/edit-config.png)
-<br />
-
-A simple text-entry form based configuration editor is provided. Once uploaded potentially existing files on the SDCard are backuped by adding `.BAK` and then the content of the text-entry form is written to the file. Be careful, no sanity checks are made. Wrong configuration may stop Pi1541 from working after reboot.
-
-![](docs/update.png)
-
-Updates of Pi1541 kernel images require the correct filename, which must match the Pi model and the line `kernel=...` in `config.txt`. Once the filename is correct, files are overridden on the SDCard, no backup is made!
-<br />
-
-![](docs/logging.png)
-
-Log outputs of boot and recent debug messages. Controlled via `cmdline.txt` -> `loglevel = 4`
-<br />
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/upload-manage.png" alt="Upload and manage images"></td>
+    <td width="50%" valign="top"><img src="docs/mount-cmdhd.png" alt="Mount CMD HD image"></td>
+  </tr>
+  <tr>
+    <td valign="top">Note: checking the <i>Automount-image</i> checkbox uploads and overrides the default automount image and automatically inserts it in the caddy. This allows an efficient development workflow, IMHO.<br><br>When uploading directories, the browser may ask if you're sure. You still need to click the <code>Upload Directory</code> button to really upload!</td>
+    <td valign="top">Select an image for preview and mounting.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/mount.png" alt="Mount image"></td>
+    <td width="50%" valign="top"><img src="docs/plotter.png" alt="Plotter preview"></td>
+  </tr>
+  <tr>
+    <td valign="top">Select an image for preview and mounting.</td>
+    <td valign="top">Printer page including plotter preview.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/mps803.png" alt="MPS-803 preview"></td>
+    <td width="50%" valign="top"><img src="docs/geosprint.png" alt="GEOS print preview"></td>
+  </tr>
+  <tr>
+    <td valign="top">MPS-803 preview.</td>
+    <td valign="top">GEOS print preview.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/colorprint.png" alt="Color print preview"></td>
+    <td width="50%" valign="top"><img src="docs/edit-config.png" alt="Configuration editor"></td>
+  </tr>
+  <tr>
+    <td valign="top">Color print preview.</td>
+    <td valign="top">A simple text-entry form based configuration editor is provided. Once uploaded, potentially existing files on the SD card are backed up by adding <code>.BAK</code>, and the content of the text-entry form is written to the file. Be careful: no sanity checks are made. Incorrect configuration may prevent Pi1541 from working after reboot.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/update.png" alt="Firmware update"></td>
+    <td width="50%" valign="top"><img src="docs/logging.png" alt="Boot and debug logs"></td>
+  </tr>
+  <tr>
+    <td valign="top">Updates of Pi1541 kernel images require the correct filename, which must match the Pi model and the <code>kernel=...</code> line in <code>config.txt</code>. Once the filename is correct, files are overwritten on the SD card; no backup is made.</td>
+    <td valign="top">Log output of boot and recent debug messages. Controlled via <code>cmdline.txt</code> → <code>loglevel = 4</code>.</td>
+  </tr>
+</table>
 
 # Know Bugs
 

@@ -67,6 +67,8 @@ public:
 	char ROMName1581[256];
 	static const int MAX_ROMS = 7;
 	unsigned char ROMImageMPS802[ROM_MPS802_SIZE];
+#elif defined(EXPERIMENTALZERO)
+	static const int MAX_ROMS = 7;
 #else
 	static const int MAX_ROMS = 1;
 #endif

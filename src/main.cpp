@@ -740,41 +740,50 @@ void UpdateScreen(void *ip)
 	if (!ibus)
 		ibus = iec_bus;
 #if not defined(EXPERIMENTALZERO)
-	bool oldLED = false;
-	bool oldMotor = false;
-	bool oldATN = false;
-	bool oldDATA = false;
-	bool oldCLOCK = false;
-	bool oldSRQ = false;
-	bool refreshLCDStatusDisplay;
-	bool atn, clock, data, srq; 
-	u32 oldTrack = 0;
-	u32 textColour = COLOUR_BLACK;
-	u32 bgColour = COLOUR_WHITE;
-	u32 oldTemperature = 0;
-	u32 caddyIndexChangedTimer = 0;
+	static bool oldLED = false;
+	static bool oldMotor = false;
+	static bool oldATN = false;
+	static bool oldDATA = false;
+	static bool oldCLOCK = false;
+	static bool oldSRQ = false;
+	static bool refreshLCDStatusDisplay;
+	static bool atn, clock, data, srq; 
+	static u32 oldTrack = 0;
+	static u32 textColour = COLOUR_BLACK;
+	static u32 bgColour = COLOUR_WHITE;
+	static u32 oldTemperature = 0;
+	static u32 caddyIndexChangedTimer = 0;
 #if defined(CMDHD_SUPPORT)	
-	u8 oldLamps = 0xff;
-	u32 oldWriteErrors = 0;
+	static u8 oldLamps = 0xff;
+	static u32 oldWriteErrors = 0;
 #endif	
 
-	RGBA atnColour = COLOUR_YELLOW;
-	RGBA dataColour = COLOUR_GREEN;
-	RGBA clockColour = COLOUR_CYAN;
-	RGBA SRQColour = COLOUR_MAGENTA;
+	const RGBA atnColour = COLOUR_YELLOW;
+	const RGBA dataColour = COLOUR_GREEN;
+	const RGBA clockColour = COLOUR_CYAN;
+	const RGBA SRQColour = COLOUR_MAGENTA;
 	RGBA BkColour = FileBrowser::Colour(VIC2_COLOUR_INDEX_BLUE);
 
-	int height = screen->ScaleY(60);
-	int screenHeight = screen->Height();
-	int screenWidthM1 = screen->Width() - 1;
-	int top, top2, top3, top4;
-	int bottom;
-	int graphX = 0;
+	static bool screenGeometryInitialized = false;
+	static int height = 0;
+	static int screenHeight = 0;
+	static int screenWidthM1 = 0;
+	static int top, top2, top3, top4;
+	static int bottom;
+	static int graphX = 0;
   //bool refreshUartStatusDisplay;
-	unsigned temperature = 0;
+	static unsigned temperature = 0;
 
 	const long int tempBufferTrackSize = 16;
-	char tempBufferTrack[tempBufferTrackSize] = "18.0";	// shown before the first track change
+	static char tempBufferTrack[tempBufferTrackSize] = "18.0";	// shown before the first track change
+
+	if (!screenGeometryInitialized)
+	{
+		height = screen->ScaleY(60);
+		screenHeight = screen->Height();
+		screenWidthM1 = screen->Width() - 1;
+		screenGeometryInitialized = true;
+	}
 
 	top = screenHeight - height / 2;
 	bottom = screenHeight - 1;
@@ -1196,8 +1205,7 @@ if (caddyIndexChangedTimer == 0)
 
 		// Go back to sleep. The USB irq will wake us up again.
 #if defined (__CIRCLE__)
-		reboot_hook();
-		MsDelay_core0pd(20);
+		break; // loop is outside in circle core 0
 #else
 		__asm ("WFE");
 #endif

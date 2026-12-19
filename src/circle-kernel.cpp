@@ -372,6 +372,40 @@ TShutdownMode CKernel::Run(void)
 #endif
 	// launch everything
 	Kernel.launch_cores();
+	int run_net = Kernel.setup_network(0);
+	logger.finished_booting("network & display core");
+	while (run_net)
+	{
+		while (!net_run)	/* set by setup_network if network shall be running */
+		{
+			if (!options.GetHeadLess())
+			{
+				UpdateScreen(nullptr); // this doesn't return
+				MsDelay_core0pd(20);
+			}
+			else
+			{
+				lcd_showheadless();
+				MsDelay_core0pd(100);
+			}
+		}
+		DEBUG_LOG("%s: network & display core0 running %d", __FUNCTION__);
+		while (Kernel.net_running())
+		{
+			reboot_hook();
+			if (options.GetHeadLess())
+			{
+				Kernel.lcd_showheadless();
+				MsDelay_s(100);
+			}
+			else
+			{
+				UpdateScreen(nullptr); // this doesn't return
+				MsDelay_s(20);
+			}
+		}
+	}
+#if 0
 	logger.finished_booting("display core");
 	if (options.GetHeadLess() == false)
 	{
@@ -388,6 +422,7 @@ TShutdownMode CKernel::Run(void)
 			lcd_showheadless();
 		}
 	}
+#endif
 	DEBUG_LOG("%s: halting core 0", __FUNCTION__);
 
 /*
@@ -468,14 +503,17 @@ boolean CKernel::init_screen(u32 widthDesired, u32 heightDesired, u32 colourDept
 
 void CKernel::toggle_network(void)
 {
-	 if (options.GetNetEthernet() | options.GetNetWifi())
+	 if (options.NetworkOn())
 	 {
 		net_run = !net_run;
 		display_networkstat();
+		DEBUG_LOG("%s: network %s", __FUNCTION__, (net_run ? "on" : "off"));
+#if 0		
 		if (net_run)
 	 		m_MCores.toggle_network();
 		else
 			DEBUG_LOG("%s: network disabled", __FUNCTION__);
+#endif			
 	 }
 }
 
@@ -925,6 +963,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 			} while (true);
 		break;
 	case NET_CORE:
+#if 0	
 		run_net = Kernel.setup_network(core);
 		core2activated = (run_net == 1) ? 1 : 0;	// if options give value >1 then start disabled
 		logger.finished_booting("network core");
@@ -953,6 +992,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 			}
 			core2activated = wakes_net = 0;
 		}
+#endif		
 		DEBUG_LOG("%s: halting network & display core %d", __FUNCTION__, core);
 		break;
 	case PRINTER_CORE: /* other emulator */
