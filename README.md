@@ -92,6 +92,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V2.5 vs. V2.4
 
 V2.5Beta 5
+- Fix NetMask in example options.txt
 - Fix support of multiple ROMs on PiZero
 - Move network again to core0 and optimize temperature further - should be now equal to legacy (for same functionality; i.e. network: +~6C, printer: +6C. both can be disabled at runtime, see below.
 - Show emulator in stats
@@ -318,7 +319,7 @@ The following options control new functions available:
 | maxMultipartSize | value | max memory in kB for multipart uploads | 20000| range from 1000 to 20000 |
 | useDHCP     | 0 or 1 | disable/enable DHCP for optaining IP configuration |1||
 | IPAddress   | a.b.c.d | IP Address, e.g. _192.168.1.31_          ||ignored when using DHCP |
-| NetMask   | a.b.c.d | NetMask, e.g. _192.168.1.0_          ||ignored when using DHCP |
+| NetMask   | a.b.c.d | NetMask, e.g. _255.255.255.0_          ||ignored when using DHCP |
 | DefaultGateway   | a.b.c.d | Gatway Address, e.g. _192.168.1.1_          ||ignored when using DHCP |
 | DNSServer   | a.b.c.d | DNS Server, e.g. _192.168.1.1_          ||ignored when using DHCP |
 | headLess    | 0 or 1 | obsolete, same as DisableHDMI: disable/enable HDMI output |0||
@@ -407,7 +408,7 @@ maxMultipartSize = 20000  // == 20MB for directory upload (min 1000, max 20000)
 // Static network config, to avoid slow DHCP - not much sanity is done, so write properly
 useDHCP = 1 // get network config automatically, else set to '0' and define static network config below
 //IPAdress = 192.168.1.31
-//NetMask = 192.168.1.0
+//NetMask = 255.255.255.0
 //DefaultGateway = 192.168.1.1
 //DNSServer = 192.168.1.1
 ```
@@ -464,6 +465,7 @@ useDHCP = 1 // get network config automatically, else set to '0' and define stat
 - D81 LST mounted set. Changing images works; but if one just loads '$' then always the directory of the first image is loaded from the host.
 - PiZero2W won't run stable with HDMI enabled @1400 Mhz -> keep HDMI disabled (`DisableHDMI = 1`) or reduce clock-speed in `config.txt`.
 - Status in WebUI not always reflects recent changes: e.g. printer on/off, drive on/off, etc. Just redraw the page, then all presented data is correct.
+- Ethernet (cable) network on a Pi4 shows instabilities -> use WiFi.
 
 # Checkout & Build
 
@@ -675,6 +677,7 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 - Kernel parameters for memory and tasks
 - FatFS subsystem parameters
 - Workarounds in wpa_supplicant (mesh network support) and USB (don't assert, on cheap USB sticks)
+- TCP retransmission of SYN-ACK responses for passive connections
 
 # Disclaimer
 
