@@ -26,6 +26,7 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
   - [Networking](#networking)
   - [Building the original version](#building-the-original-version)
   - [Internals](#internals)
+- [Credits](#credits)
 - [Disclaimer](#disclaimer)
 - [History](#history)
   - [News V2.4 vs. V2.3.1](#news-v24-vs-v231)
@@ -78,14 +79,6 @@ A web-server has been added which features the WebUI:
 
 Some further ideas:
 - you tell me!
-
-Credits to Steve (@pi1541) [Pi1541](https://cbm-pi1541.firebaseapp.com/) and [Pi1541-github](https://github.com/pi1541/Pi1541), Scott (@xlar54) [PiCMD](https://github.com/xlar54/PiCMD), Rene (@rsta2) [circle](https://github.com/rsta2/circle), Stephan (@smuehlst) [circle-stdlib](https://codeberg.org/larchcone/circle-stdlib.git) for the brilliant base packages! Also some credit goes to @hpingel, [Network SK64](sk64), where I got the inspiration how to implement the webserver.
-
-Credits also to @znarF who kindly donated and tested on Option B HW and thanks to @SvOlli on F64, who kindly donated a Pi3A+.
-
-Credits to @F1erlight for the vast improvement of timing, optimizing, fixing SRQ and most noticably the 1571 emulator. He knows how to tame Claude to get it done; without his endless stamina the subtle timing issues would have never been ironed out - Big thanks, great contribution!
-
-Printer emulation wouldn't be as good as it is without the drivers from the [Vice](https://sourceforge.net/projects/vice-emu/) and the [1541ultimate](https://github.com/GideonZ/1541ultimate). Credits to all the contributors to these projects!
 
 Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
 
@@ -324,10 +317,15 @@ The following options control new functions available:
 | DNSServer   | a.b.c.d | DNS Server, e.g. _192.168.1.1_          ||ignored when using DHCP |
 | headLess    | 0 or 1 | obsolete, same as DisableHDMI: disable/enable HDMI output |0||
 
-Refer to PiCMDs documentation for CMD-HD specific options, see also in the provided `options.txt`.
-Here a few more beyond the original CMD-HD:
+Refer to PiCMDs documentation for CMD-HD details here [PiCMD](), see also in the provided `options.txt`.
+CMD-HD specific options:
 | Option      | Value  | Purpose                                  |Default|Comment |
 | ----------- | ------ | ---------------------------------------- |--------|--------|
+|CMDHDRomName| string | Name of the CMD HD boot ROM file|cmdhd-bootrom.bin||
+|CMDHDDeviceID|Force the drive's device number (0 = respect what is stored in the image)| 0 ||
+|CMDHDCacheMB|Size in MB of the RAM cache in front of the DHD image|32|
+| CMDHDAtnOutGPIO|GPIO used to pull the IEC ATN line low.  0 = off, 24 on a Pi1541io|24|Needed only so the SWAP buttons can reprogram another drive|
+| CMDHDLcdLamps|Show the front panel lamps on the I2C LCD/OLED|1|
 | CMDHDHalfCycle | 0 or 1 | Half-cycle pacing for bit-banged turbos (GEOS 128, Wheels 128). 0 = off | 0 ||
 | CMDHDTimingFix | 0 or 1 | Catch up short overruns and skip housekeeping in turbo code. 0 = off | 0 ||
 | CMDUI | 0 or 1 | enables alternative UI via buttons | 0 ||
@@ -479,7 +477,7 @@ The following compiler suites were used for development:
 Make sure your `PATH` variable is set appropriately to find the installed compiler suite.
 
 For building the project needs certain developer tools installed. Depending on your Linux installation these may be needed to be installed:
-_make, wget, unzip, git, sed, patch, c1541, acme_.
+_make, wget, unzip, git, sed, patch, c1541, acme, python_.
 
 My development machine is an x86_64 based ArchLinux box.
 Checkout & build
@@ -678,6 +676,28 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 - FatFS subsystem parameters
 - Workarounds in wpa_supplicant (mesh network support) and USB (don't assert, on cheap USB sticks)
 - TCP retransmission of SYN-ACK responses for passive connections
+
+# Credits
+<!-- BEGIN INCLUDE: src/webcontent/credits-content.html -->
+<table class="table table-dark table-striped" style="width: 100%;">
+	<thead>
+		<tr>
+			<th>Name</th>
+			<th>Contribution</th>
+			<th>Reference</th>
+		</tr>
+	</thead>
+	<tbody>
+		<tr><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
+		<tr><td>Scott Hutter</td><td>PiCMD-HD Emulator</td><td>@xlar54 <a href="https://github.com/xlar54/PiCMD">PiCMD</a></td></tr>
+		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@F1relight</td></tr>
+		<tr><td>Rene Stange, Stephan Mühlstrasser</td><td>circle, circle-stdlib Pi baremetal environment</td><td><a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a></td></tr>
+		<tr><td>VICE project</td><td>Inspiration and printer drivers</td><td><a href="https://sourceforge.net/projects/vice-emu/">VICE</a></td></tr>
+		<tr><td>1541ultimate</td><td>Printer drivers</td><td><a href="https://github.com/GideonZ/1541ultimate">1541ultimate</a></td></tr>
+		<tr><td>@znarF, @svOlli</td><td>HW donation</td><td>F64 members</td></tr>
+	</tbody>
+</table>
+<!-- END INCLUDE: src/webcontent/credits-content.html -->
 
 # Disclaimer
 

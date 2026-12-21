@@ -88,6 +88,16 @@ static const char s_status[] =
 #include "webcontent/status.h"
 };
 
+static const char s_credits[] =
+{
+#include "webcontent/credits.h"
+};
+
+static const char s_credits_content[] =
+{
+#include "webcontent/credits-content.h"
+};
+
 static const char s_logger[] =
 {
 #include "webcontent/logger.h"
@@ -2451,6 +2461,19 @@ void UpdateLCD(const char* track, unsigned temperature);
 		*ppContentType = "text/html; charset=utf-8";
 	}
 #endif	
+	else if (strcmp(pPath, "/credits.html") == 0)
+	{
+		String.Format(s_credits, Kernel.get_version(), mem.c_str());
+		pContent = (const u8 *)(const char *)String;
+		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+	else if (strcmp(pPath, "/credits-content.html") == 0)
+	{
+		pContent = (const u8 *)s_credits_content;
+		nLength = sizeof s_credits_content-1;
+		*ppContentType = "text/html; charset=utf-8";
+	}
 	else if (strcmp(pPath, "/reset.html") == 0)
 	{
 		string msg;

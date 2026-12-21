@@ -105,11 +105,14 @@ include Makefile.rules
 endif
 
 TARGET ?= kernel
-.PHONY: all $(LIBS)
+.PHONY: all readme-credits $(LIBS)
 
 all: webcontent $(TARGET_CIRCLE)
 
 legacy: $(TARGET)
+
+readme-credits: README.md src/webcontent/credits-content.html misc/update-readme-includes.py
+	python3 misc/update-readme-includes.py
 
 webcontent:
 	$(MAKE) -C $(SRCDIR)/webcontent all
