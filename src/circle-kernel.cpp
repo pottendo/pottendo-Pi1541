@@ -372,6 +372,40 @@ TShutdownMode CKernel::Run(void)
 #endif
 	// launch everything
 	Kernel.launch_cores();
+	int run_net = Kernel.setup_network(0);
+	logger.finished_booting("network & display core");
+	while (run_net)
+	{
+		while (!net_run)	/* set by setup_network if network shall be running */
+		{
+			if (!options.GetHeadLess())
+			{
+				UpdateScreen(nullptr); // this doesn't return
+				MsDelay_core0pd(20);
+			}
+			else
+			{
+				lcd_showheadless();
+				MsDelay_core0pd(100);
+			}
+		}
+		DEBUG_LOG("%s: network & display core0 running %d", __FUNCTION__);
+		while (Kernel.net_running())
+		{
+			reboot_hook();
+			if (options.GetHeadLess())
+			{
+				Kernel.lcd_showheadless();
+				MsDelay_s(100);
+			}
+			else
+			{
+				UpdateScreen(nullptr); // this doesn't return
+				MsDelay_s(20);
+			}
+		}
+	}
+#if 0
 	logger.finished_booting("display core");
 	if (options.GetHeadLess() == false)
 	{
@@ -388,6 +422,7 @@ TShutdownMode CKernel::Run(void)
 			lcd_showheadless();
 		}
 	}
+#endif
 	DEBUG_LOG("%s: halting core 0", __FUNCTION__);
 
 /*
@@ -468,14 +503,17 @@ boolean CKernel::init_screen(u32 widthDesired, u32 heightDesired, u32 colourDept
 
 void CKernel::toggle_network(void)
 {
-	 if (options.GetNetEthernet() | options.GetNetWifi())
+	 if (options.NetworkOn())
 	 {
 		net_run = !net_run;
 		display_networkstat();
+		DEBUG_LOG("%s: network %s", __FUNCTION__, (net_run ? "on" : "off"));
+#if 0		
 		if (net_run)
 	 		m_MCores.toggle_network();
 		else
 			DEBUG_LOG("%s: network disabled", __FUNCTION__);
+#endif			
 	 }
 }
 
@@ -483,6 +521,14 @@ void CKernel::display_networkstat(void)
 {
 	char buf[256];
 	snprintf(buf, 255, "Network %s\n%s", (net_run ? "on" : "off"), (const char *)IPString);
+	// DisplayMessage clears the whole LCD. While a drive is being emulated
+	// only its status line is ever redrawn, so the message stayed until the
+	// image was left and chosen again. Only show it in the browser then.
+	if (options.GetCMDUI() && (emulating != IEC_COMMANDS))
+	{
+		log("%s", buf);
+		return;
+	}
 	DisplayMessage(0, 24, true, buf, 0xffffffff, 0);
 }
 
@@ -776,14 +822,15 @@ void CKernel::lcd_showheadless(void)
 	if (options.DisplayTemperature())
 		GetTemperature(temp);
 #if defined(CMDHD_SUPPORT)
-	extern EmulatingMode emulating;
 	extern void UpdateLCDLamps(void);
 	extern void UpdateLCD(const char *track, unsigned temp);
-
-	if (emulating == EMULATING_CMDHD)
+	extern void lcd_show_drive(bool &refreshLCDStatusDisplay);
+	bool d = false;
+	if ((emulating == EMULATING_CMDHD) ||
+		(options.GetCMDUI() && ((emulating == EMULATING_1541) || (emulating == EMULATING_1571) || (emulating == EMULATING_1581))))
 	{
-
 		UpdateLCDLamps();
+		lcd_show_drive(d);
 		UpdateLCD(nullptr, temp / 1000);
 		return;
 	}
@@ -859,6 +906,8 @@ void Pi1541Cores::IPIHandler(unsigned nCore, unsigned nIPI)
 	if (nIPI == IPI_ACTIVATE_CORE)
 	{
 		DEBUG_LOG("%s: activating core %d", __FUNCTION__, nCore);
+		if (nCore == 1)
+			core1activated = 1;
 		if (nCore == 2)
 			core2activated = 1;
 		if (nCore == 3)
@@ -876,16 +925,45 @@ void Pi1541Cores::IPIHandler(unsigned nCore, unsigned nIPI)
 
 void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 {
-	unsigned int run_net = 0;
+	volatile unsigned int run_net = 0;
 	unsigned long wakes_net = 0;
 	unsigned long wakes_prn = 0;
 	switch (core) {
 		case EMULATOR_CORE:
-		Kernel.log("%s: emulator on core %d", __FUNCTION__, core);
-		logger.finished_booting("emulator core");
-		emulator();
+			if (options.GetDriveStartDisabled())
+			{
+				DEBUG_LOG("%s: drive start disabled by options", __FUNCTION__);
+				if (screenLCD)
+				{
+					screenLCD->Clear(0);
+					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
+				}
+				core1activated = 0;
+			}
+			do
+			{
+				logger.finished_booting("emulator core");
+				// Core 3 waits here until activated.
+				while (core1activated == 0)
+				{
+					DataMemBarrier();
+					WaitForEvent();
+					wakes_prn++;
+				}
+				DataMemBarrier();
+				DEBUG_LOG("%s: emulator wakeup (%ld wakes)", __FUNCTION__, wakes_prn);
+				Kernel.log("%s: emulator on core %d", __FUNCTION__, core);
+				emulator();
+				core1activated = 0;
+				if (screenLCD)
+				{
+					screenLCD->Clear(0);
+					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
+				}
+			} while (true);
 		break;
 	case NET_CORE:
+#if 0	
 		run_net = Kernel.setup_network(core);
 		core2activated = (run_net == 1) ? 1 : 0;	// if options give value >1 then start disabled
 		logger.finished_booting("network core");
@@ -914,6 +992,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 			}
 			core2activated = wakes_net = 0;
 		}
+#endif		
 		DEBUG_LOG("%s: halting network & display core %d", __FUNCTION__, core);
 		break;
 	case PRINTER_CORE: /* other emulator */
@@ -934,6 +1013,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 		}
 		else
 			core3activated = 1;
+
 		logger.finished_booting("other emulator (printer) core");
 		do {
 			// Core 3 waits here until activated.

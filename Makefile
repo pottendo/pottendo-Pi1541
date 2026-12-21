@@ -42,16 +42,20 @@ LEGACY_OBJS = 	armc-start.o armc-cstartup.o armc-cstubs.o armc-cppstubs.o emmc.o
 			cache.o exception.o performance.o SpinLock.o rpi-interrupts.o Timer.o diskio.o \
 			interrupt.o rpi-aux.o  rpi-i2c.o rpi-mailbox-interface.o rpi-mailbox.o rpi-gpio.o
 
-CIRCLE_OBJS = 	circle-main.o circle-kernel.o webserver.o legacy-wrappers.o logger.o miniz.o \
+CIRCLE_OBJS = 	circle-main.o circle-kernel.o webserver.o ImagePreview.o legacy-wrappers.o logger.o miniz.o \
 				printer.o  ippclient.o #circle-hmi.o 
 CMD_OBJS = i8255a.o m65c02.o m6522.o picmdhd.o rtc72421.o scsi.o iec_bus.o
 PRNDRIVER_OBJS = charsets.o pchar.o petlp.o printer.o vice-drv.o vice-helper.o \
-				 drv-nl10.o drv-mps803.o drv-1520.o
-
+				 drv-nl10.o drv-mps803.o drv-1520.o ultimate-drv.o \
+				 ultimate-helper.o ultimate-mps-helper.o \
+				 ultimate-mps-printer.o ultimate-mps-printer_cbm.o \
+				 ultimate-mps-printer_epson.o ultimate-mps-printer_ibmpp.o \
+				 ultimate-mps-printer_ibmgp.o ultimate-mps-chargen.o \
+				 ultimate-mps-charset.o ultimate-mps-png.o
 COMMON_OBJS = 	main.o Drive.o Pi1541.o DiskImage.o iec_bus.o iec_commands.o m6502.o m6522.o \
 		gcr.o prot.o lz.o Options.o Screen.o ScreenLCD.o \
 		FileBrowser.o DiskCaddy.o ROMs.o InputMappings.o xga_font_data.o \
-		m8520.o wd177x.o Pi1581.o Keyboard.o SSD1306.o
+		m8520.o wd177x.o Pi1581.o Pi1571.o Keyboard.o SSD1306.o cmdui.o
 SRCDIR   = src
 CMDSRC = $(abspath ../pottendo-PiCMD/src/emulation)
 OBJS_CIRCLE  := $(addprefix $(SRCDIR)/, $(CIRCLE_OBJS) $(COMMON_OBJS))
@@ -101,11 +105,14 @@ include Makefile.rules
 endif
 
 TARGET ?= kernel
-.PHONY: all $(LIBS)
+.PHONY: all readme-credits $(LIBS)
 
 all: webcontent $(TARGET_CIRCLE)
 
 legacy: $(TARGET)
+
+readme-credits: README.md src/webcontent/credits-content.html misc/update-readme-includes.py
+	python3 misc/update-readme-includes.py
 
 webcontent:
 	$(MAKE) -C $(SRCDIR)/webcontent all
@@ -115,7 +122,7 @@ version:
 	@cmp -s /tmp/__version_cmp $(SRCDIR)/version.h || echo "#define PPI1541VERSION \"`git describe --tags`\"" > $(SRCDIR)/version.h 
 
 $(TARGET_CIRCLE): version
-	$(Q)$(MAKE) -C $(SRCDIR) -f Makefile.circle XFLAGS="$(XFLAGS) -I$(CMDSRC)" COMMON_OBJS="$(COMMON_OBJS)" CIRCLE_OBJS="$(CIRCLE_OBJS) $(OBJS_CMD) $(OBJS_PRNDRIVER)" 
+	$(Q)$(MAKE) -C $(SRCDIR) -f Makefile.circle Q=$(V) XFLAGS="$(XFLAGS) -I$(CMDSRC)" COMMON_OBJS="$(COMMON_OBJS)" CIRCLE_OBJS="$(CIRCLE_OBJS) $(OBJS_CMD) $(OBJS_PRNDRIVER)"
 	$(Q)cp $(SRCDIR)/$@ ./`basename $@ .img`$(TARGET_PZ2).img
 
 $(TARGET): version $(OBJS_LEGACY) $(LIBS)

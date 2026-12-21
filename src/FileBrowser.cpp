@@ -945,7 +945,7 @@ void FileBrowser::DisplayPNG(FILINFO& filIcon, int x, int y)
 				}
 				else
 				{
-					DEBUG_LOG("Invalid PNG size %d x %d\r\n", w, h);
+					DEBUG_LOG("%s: Invalid PNG size %d x %d\r\n", __FUNCTION__, w, h);
 				}
 #endif
 				free(PNG);
@@ -1269,6 +1269,7 @@ void FileBrowser::UpdateInputFolders()
 			// Cycle D08 -> D09 -> D10 -> D11 -> D08.
 			u8 nextDevice = (*deviceID >= 8 && *deviceID < 11) ? (*deviceID + 1) : 8;
 			GlobalSetDeviceID(nextDevice);
+			options.SetDeviceID(nextDevice);
 			ShowDeviceAndROM();
 		}
 		else if (ROMOrDevice == INPUT_FUNCTION_CYCLE_ROM)
@@ -1282,7 +1283,7 @@ void FileBrowser::UpdateInputFolders()
 				{
 					roms->currentROMIndex = next;
 					roms->lastManualSelectedROMIndex = next;
-					DEBUG_LOG("Cycle ROM %d %s\r\n", next, roms->ROMNames[next]);
+					DEBUG_LOG("%s: Cycle ROM %d %s\r\n", __FUNCTION__, next, roms->ROMNames[next]);
 					ShowDeviceAndROM();
 					break;
 				}
@@ -1452,7 +1453,7 @@ bool FileBrowser::SelectROMOrDevice(u32 index)
 	{
 		roms->currentROMIndex = index;
 		roms->lastManualSelectedROMIndex = index;
-		DEBUG_LOG("Swap ROM %d %s\r\n", index, roms->ROMNames[index]);
+		DEBUG_LOG("%s: Swap ROM %d %s\r\n", __FUNCTION__, index, roms->ROMNames[index]);
 		ShowDeviceAndROM();
 		return true;
 	}
@@ -1587,6 +1588,9 @@ bool FileBrowser::SelectLST(const char* filenameLST)
 				//DEBUG_LOG("LST token = %s\r\n", token);
 				diskType = DiskImage::GetDiskImageTypeViaExtention(token);
 				if (diskType == DiskImage::D64 || diskType == DiskImage::G64 || diskType == DiskImage::D71 || diskType == DiskImage::D81 ||
+#if defined(PI1571SUPPORT)
+					diskType == DiskImage::IMD ||
+#endif
 					diskType == DiskImage::NIB || diskType == DiskImage::NBZ || diskType == DiskImage::T64)
 				{
 					FileBrowser::BrowsableList::Entry* entry = folder.FindEntry(token);

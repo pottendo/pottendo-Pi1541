@@ -34,6 +34,7 @@ public:
 	void Update();
 
 	void Reset();
+	void FullReset();
 
 	//void ConfigureOfExtraRAM(bool extraRAM);
 

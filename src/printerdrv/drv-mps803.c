@@ -312,21 +312,21 @@ static void dump_printer_charset(mps_t *mps) {
     int ch;
     int row, col, bit;
     int x,y;
-    DEBUG_LOG("using printer charset: %dx%d\n", mps->char_width, mps->char_height);
+    DEBUG_LOG("%s: using printer charset: %dx%d\n", __FUNCTION__, mps->char_width, mps->char_height);
     for (y = 0; y < (512/16); y++) {
         for (row = 0; row < mps->char_height; row++) {
-            DEBUG_LOG("%04x: ", (y * bytes_per_char * 16) + row);
+            DEBUG_LOG("%s: %04x: ", __FUNCTION__, (y * bytes_per_char * 16) + row);
             for (x = 0; x < 16; x++) {
                 ch = x + (y * 16);
                 for (col = 0; col < mps->char_width; col++) {
                     bit = get_charset_bit(mps, ch, col, row);
-                    DEBUG_LOG("%c", bit ? '*' : '.');
+                    DEBUG_LOG("%s: %c", __FUNCTION__, bit ? '*' : '.');
                 }
-                DEBUG_LOG(" ");
+                DEBUG_LOG("%s:  ", __FUNCTION__);
             }
-            DEBUG_LOG("\n");
+            DEBUG_LOG("%s: \n", __FUNCTION__);
         }
-        DEBUG_LOG("\n");
+        DEBUG_LOG("%s: \n", __FUNCTION__);
     }
 #endif
 }

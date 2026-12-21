@@ -37,6 +37,8 @@ public:
 
 class Printer
 {
+    IPPClient *ipp_client;
+    PrinterAttr attributes;
     u8 deviceID;
     IEC_Commands* iecCommands;
     IEC_Bus iec_bus;
@@ -47,6 +49,7 @@ class Printer
     bool run;
     bool shoff;
     string driver;
+    string printer_model;
     string spoolfn;
     uint16_t spoolnr;
     u16 spoolfilenr;
@@ -54,14 +57,15 @@ class Printer
     string lext;
     string fp;
     bool dprint;
-    IPPClient *ipp_client;
 public:
-    static const string def_prefix;
     Printer(u8 deviceID, bool activate);
     ~Printer();
+    bool enable_dprint;
+    static const string def_prefix;
     IEC_Bus* GetIEC_Bus() { return &iec_bus; }
     void emulate(void);
     void add2buffer(u8 byte, u8 sec_addr);
+    void open2print(IPPClient &ipp_client, string &f, string &msg, const char *document_format);
     void get_prspool(string &p, string ext, bool basename = false);
     void next_spoolnr(uint16_t spnr);
     void flush(string drv, string &res);
@@ -71,9 +75,12 @@ public:
     inline void set_running(bool r) { run = r; }
     inline bool shutoff(void) { return shoff; }
     inline u8 get_deviceid(void) { return deviceID; }
-    inline string get_driver(void) { return driver; }
+    inline string &get_driver(void) { return driver; }
+    inline string &get_printer_model(void) { return printer_model; }
     inline size_t get_spooled(void) { return spooled; }
     inline string get_fullpath(void) { return fp; }
+    inline bool get_dprint(void) { return (dprint && enable_dprint); }
+    inline void get_attributes(PrinterAttr &pa) { pa = attributes; }
 
     static uint16_t next_snr;
 };

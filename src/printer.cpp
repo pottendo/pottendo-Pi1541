@@ -27,11 +27,13 @@ extern Options options;
 
 extern "C" 
 {
-    int petlp_main(int argc, char **argv);
+    int petlp_main(int argc, char **argv, PrinterAttr *attr);
     int pi1541_printline(BYTE *line, size_t len, int secondary);
     int pi1541_close(void);
-    int vicepr_main(int argc, char **argv);
+    int vicepr_main(int argc, char **argv, PrinterAttr *attr);
     int vicepr_finish(void);
+    int ultimatepr_main(int argc, char **argv, PrinterAttr *attr);
+    int ultimatepr_finish(void);
 }
 
 size_t bufferlen = 1024*64;
@@ -40,13 +42,17 @@ unsigned out_pr1 = 0;
 uint16_t Printer::next_snr = 1;
 const string Printer::def_prefix = "SD:/1541/";
 
-Printer::Printer(u8 ID, bool activate) 
-: deviceID(ID)
+Printer::Printer(u8 ID, bool activate)
+: ipp_client(nullptr)
+, attributes({60, 72, 350, 350, 350, 1270})
+, deviceID(ID)
 , iec_bus(ID)
 , last_secaddr(255)
 , spooled(0)
 , run(activate)
 , shoff(false)
+, driver("vice")
+, printer_model("mps803")
 , spoolfn(string("PrI1541"))
 , spoolnr(0)
 , spoolfilenr(0)
@@ -54,7 +60,7 @@ Printer::Printer(u8 ID, bool activate)
 , lext(".pdf")
 , fp(def_prefix + options.GetPrPath())
 , dprint(false)
-, ipp_client(nullptr)
+, enable_dprint(true)
 {
     FRESULT res;
     FILINFO fi;
@@ -72,19 +78,35 @@ Printer::Printer(u8 ID, bool activate)
             DEBUG_LOG("%s: couldn't create printer spool directory: '%s'", __FUNCTION__, fp.c_str());
     }
     driver = options.GetPrDriver();
-    if (deviceID == 6)
-        driver = "mps1520";
-    if (driver == "mps1520")
+    if ((deviceID == 6) || (driver == "mps1520"))
     {
         deviceID = 6;
+        driver = "vice";
+        printer_model = "mps1520";
         iec_bus.SetDeviceID(deviceID);
     }
-    else if ((deviceID == 4) || (deviceID == 5))
+    else if ((driver == "ultimate-cbm") || (driver == "ultimate-epson") || (driver == "ultimate-ibmpp") || (driver == "ultimate-ibmgp"))
     {
-        if (driver != "mps801" && driver != "mps802" && driver != "mps803" && 
-            driver != "nl10" && driver != "mps1520" && driver != "petlp")
+        printer_model = driver == "ultimate-epson" ? "epsonfx80" : driver.substr(9);
+        driver = "ultimate";
+    }
+    else if ((driver == "mps801") || (driver == "mps802") || (driver == "mps803") || (driver == "nl10"))
+    {
+        printer_model = driver;
+        driver = "vice";
+    }
+    else if (driver == "petlp")
+    {
+        driver = "petlp";
+        printer_model = "Epson Text Printer";
+    }
+    if ((deviceID == 4) || (deviceID == 5))
+    {
+        if (driver != "petlp" && driver != "vice" && driver != "ultimate")
         {
             DEBUG_LOG("%s: unsupported printer driver: %s, defaulting to 'mps803'", __FUNCTION__, driver.c_str());
+            driver = "vice";
+            printer_model = "mps803";
         }
     }
     else 
@@ -93,10 +115,13 @@ Printer::Printer(u8 ID, bool activate)
         shoff = true;
     }
     if (!shoff && (strcmp(options.GetPrHost(), "") != 0) && options.NetworkOn())
+    {
         dprint = true;
+    }
     next_spoolnr(spoolnr); // initialize spoolnr
     DEBUG_LOG("%s: emulator, deviceID=%d, driver = '%s', spooler dir = '%s', direct print: %s %s", 
-        __FUNCTION__, deviceID, driver.c_str(), fp.c_str(), (dprint ? "enabled" : "no"), (dprint ? options.GetPrHost() : ""));
+        __FUNCTION__, deviceID, get_driver().c_str(), fp.c_str(),
+        (dprint ? "enabled" : "no"), (dprint ? options.GetPrHost() : ""));
 }
 
 Printer::~Printer()
@@ -186,11 +211,53 @@ void Printer::next_spoolnr(uint16_t spnr)
 // normally called from web-server
 void Printer::flush(string drv, string &res)
 {
+    IPPClient *ipp_client = nullptr;
     if (!dirty)
         return;
+
+    if (dprint && enable_dprint) 
+    {
+	    ipp_client = new IPPClient(Kernel.get_mTLSSimple(), options.GetPrHost());
+		if (!ipp_client->Connect("keep-alive"))
+        {
+			DEBUG_LOG("%s: connect printer failed, can't get DPI", __FUNCTION__);
+            res += "cannot connect to printer " + string(options.GetPrHost()) + "<br />";
+        }
+		else
+        {
+            ipp_client->get_attributes(attributes);
+            DEBUG_LOG("%s: updated DPI: %dx%d", __FUNCTION__, attributes.dpi_x, attributes.dpi_y);
+            res += "printer " + string(options.GetPrHost()) + " DPI: " + 
+                to_string(attributes.dpi_x) + "x" + to_string(attributes.dpi_y) + "<br />";
+        }
+    }
     flush_raw(res);
     flush_vice(driver, res, true);
     flush_vice(driver, res, false);
+    DEBUG_LOG("%s: driver = %s, flushed: %d %p %d", __FUNCTION__, driver.c_str(), dprint, ipp_client, enable_dprint);
+    if (dprint && ipp_client && enable_dprint)
+    {
+        // direct print
+        string direct_output_path = "";
+        const char *document_format = nullptr;
+        get_prspool(direct_output_path, "");
+        if (driver != "petlp")
+        {
+            direct_output_path.replace(direct_output_path.rfind(".pdf"), 4, ".pwg");
+            document_format = "image/pwg-raster";
+        }
+        else
+        {
+            direct_output_path.replace(direct_output_path.rfind(".pdf"), 4, ".ps");
+            document_format = "application/postscript";
+        }
+        DEBUG_LOG("%s: direct output path = %s", __FUNCTION__, direct_output_path.c_str());
+        res += "Direct print: printing... <i>" + direct_output_path + "</i><br />";
+        open2print(*ipp_client, direct_output_path, res, document_format);
+        res += "<br />";
+        delete ipp_client;
+    }
+
     dirty = false;
     spooled = 0;
     for (auto channel : spoolChannels)
@@ -203,7 +270,8 @@ void Printer::flush(string drv, string &res)
     next_spoolnr(spoolnr);
 }
 
-static void open2print(IPPClient &ipp_client, string &f, string &msg)
+void Printer::open2print(IPPClient &ipp_client, string &f, string &msg,
+                         const char *document_format)
 {
     FIL fp;
     FRESULT res;
@@ -233,7 +301,7 @@ static void open2print(IPPClient &ipp_client, string &f, string &msg)
     while (((res = f_read(&fp, &buf[nread], fi.fsize - nread, &br)) == FR_OK) && ((nread + br) < fi.fsize))
         nread += br;
     DEBUG_LOG("%s: successfully read %dbytes from %s", __FUNCTION__, fi.fsize, f.c_str());
-    if (ipp_client.Print(buf, fi.fsize))
+    if (ipp_client.Print(buf, fi.fsize, document_format))
     {
         msg += "<i>" + f + "</i> sent to printer";
         DEBUG_LOG("%s: %s sent to printer", __FUNCTION__, f.c_str());
@@ -253,9 +321,15 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
     int ret;
     string output_path;
     string d = drv;
+    string model = printer_model;
     uint32_t channel_count[16] = {0};
+
+    DEBUG_LOG("%s: request to flush with %dx%ddpi", __FUNCTION__, attributes.dpi_x, attributes.dpi_y);
     if ((drv == "petlp") && gfx)
-        d = "mps803";  // we don't have an gxf driver in petlp for Epson, use mps803 for preview
+    {
+        d = "vice";
+        model = "mps803";  // petlp has no graphics driver
+    }
 
     if (spooled == 0)
         return;
@@ -274,7 +348,7 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
             const_cast<char *>("PS"),
             const_cast<char *>("-pi1541"),
             nullptr};
-        ret = petlp_main(8, argv);
+        ret = petlp_main(8, argv, &attributes);
         if (ret < 0)
         {
             DEBUG_LOG("%s: petlp initialization failed with error code %d",
@@ -310,6 +384,35 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 }
             }
         }
+        else if (d == "ultimate")
+        {
+            if (!gfx)
+                lext = ".pdf";
+            get_prspool(output_path, gfx ? ".png" : ".pdf");
+            string secaddr = to_string(channel->secondaryAddress);
+            char *argv[10] = {
+                const_cast<char *>("ultimate-drv"),
+                const_cast<char *>(gfx ? "--png" : "--pdf"),
+                const_cast<char *>(output_path.c_str()),
+                const_cast<char *>("--secaddr"),
+                const_cast<char *>(secaddr.c_str()),
+                const_cast<char *>("--model"),
+                const_cast<char *>(model.c_str()),
+                nullptr};
+            if (gfx)
+            {
+                ret = ultimatepr_main(7, argv, &attributes);
+            }
+            else
+            {
+                string pwg_output_path;
+                get_prspool(pwg_output_path, ".pwg");
+                argv[7] = const_cast<char *>("--pwg");
+                argv[8] = const_cast<char *>(pwg_output_path.c_str());
+                argv[9] = nullptr;
+                ret = ultimatepr_main(9, argv, &attributes);
+            }
+        }
         else
         {
             if (!gfx)
@@ -323,12 +426,12 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                     const_cast<char *>("--gfx"),
                     const_cast<char *>(output_path.c_str()),
                     const_cast<char *>("--drv"),
-                    const_cast<char *>(d.c_str()),
+                    const_cast<char *>(model.c_str()),
                     const_cast<char *>("--secaddr"),
                     const_cast<char *>(secaddr.c_str()),
                     nullptr};
 
-                ret = vicepr_main(7, argv);
+                ret = vicepr_main(7, argv, &attributes);
             }
             else
             {
@@ -339,14 +442,14 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                     const_cast<char *>("--pdf"),
                     const_cast<char *>(output_path.c_str()),
                     const_cast<char *>("--drv"),
-                    const_cast<char *>(d.c_str()),
+                    const_cast<char *>(model.c_str()),
                     const_cast<char *>("--secaddr"),
                     const_cast<char *>(secaddr.c_str()),
                     const_cast<char *>("--pwg"),
                     const_cast<char *>(pwg_output_path.c_str()),
                     nullptr};
 
-                ret = vicepr_main(9, argv);
+                ret = vicepr_main(9, argv, &attributes);
             }
         }
         if (ret != 0)
@@ -367,7 +470,18 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                 + to_string(ret) + "<br />";
         }
     }
-    if (d != "petlp")
+    if (d == "ultimate")
+    {
+        ret = ultimatepr_finish();
+        if (ret != 0)
+        {
+            DEBUG_LOG("%s: failed to finish the ultimate printer page, error %d",
+                      __FUNCTION__, ret);
+            res += string("ultimate printer failed to finish final page, error ")
+                + to_string(ret) + "<br />";
+        }
+    }
+    else if (d != "petlp")
     {
         ret = vicepr_finish();
         if (ret != 0)
@@ -387,21 +501,6 @@ void Printer::flush_vice(string drv, string &res, bool gfx)
                       __FUNCTION__, channel_count[i], i, output_path.c_str());
             res += string("flushed ") + to_string(channel_count[i]) +
                    " bytes, sec_addr=" + to_string(i) + " to " + output_path + "<br />";
-        }
-    }
-    if (!gfx && dprint)
-    {
-        // direct print
-        IPPClient ipp_client(Kernel.get_mTLSSimple(), options.GetPrHost());
-        if (!ipp_client.Connect())
-            res += "Direct print: connect failed.";
-        else
-        {
-            size_t ext = output_path.rfind(".pdf");
-            output_path.replace(ext, 4, ".pwg");
-            res += "Direct print: printing... <i>" + output_path + "</i><br />";
-            open2print(ipp_client, output_path, res);
-            res += "<br />";
         }
     }
 }

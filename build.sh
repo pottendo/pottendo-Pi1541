@@ -209,6 +209,7 @@ EOF
     wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/DRIVES/dos1541-325302-01%2B901229-05.bin?format=raw -O dos1541
     wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/DRIVES/dos1541ii-251968-03.bin?format=raw -O dos1541ii
     wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/DRIVES/dos1581-318045-02.bin?format=raw -O dos1581
+    wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/DRIVES/dos1571-310654-05.bin?format=raw -O dos1571
     rm chargen-906143-02.bin
     wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/C64/chargen-906143-02.bin?format=raw -O chargen
 
@@ -241,7 +242,7 @@ EOF
 fi
 
 echo "building pottendo-Pi1541 for ${archs}"
-addopts="--opt-tls --kernel-max-size 8"
+addopts="--opt-tls --kernel-max-size 12"
 for a in ${archs} ; do
     cd ${CIRCLE}
     case "$a" in
@@ -293,5 +294,9 @@ for a in ${archs} ; do
 done
 cp README.md ${RELEASE}
 cp -r src/webcontent/web ${RELEASE}
+cd ${RELEASE}/debug-syms
+zip debug-syms.zip *.lst *.map
+rm -f *.lst *.map
+cd ${base}
 ls -l ${RELEASE}
 echo "successfully built for ${archs}"

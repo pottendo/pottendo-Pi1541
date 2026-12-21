@@ -200,6 +200,8 @@ FCR/PCR
 
 	void Reset();
 	void ConnectIRQ(Interrupt* irq) { this->irq = irq; }
+	// true while this VIA pulls its IRQ output low
+	inline bool IRQOutput() const { return (interruptFlagRegister & IR_IRQ) != 0; }
 
 	inline IOPort* GetPortA() { return &portA; }
 	inline bool GetLatchPortA() const { return latchPortA; }

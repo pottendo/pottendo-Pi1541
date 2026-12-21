@@ -47,7 +47,9 @@ public:
 
 	void Process(char* buffer);
 
-	inline unsigned int GetDeviceID() const { return deviceID; }
+	inline int GetDeviceID() const { return deviceID; }
+	inline bool GetDriveStartDisabled() const { return driveStartDisabled; }
+	void SetDeviceID(unsigned int id);
 	inline unsigned int GetOnResetChangeToStartingFolder() const { return onResetChangeToStartingFolder; }
 	inline const char* GetAutoMountImageName() const { return autoMountImageName; }
 	inline const char* GetRomFontName() const { return ROMFontName; }
@@ -60,9 +62,16 @@ public:
 	// reads ATN can drive it too.
 	inline unsigned int GetCMDHDAtnOutGPIO() const { return CMDHDAtnOutGPIO; }
 	inline unsigned int GetCMDHDLcdLamps() const { return CMDHDLcdLamps; }
+	inline unsigned int GetCMDHDHalfCycle() const { return CMDHDHalfCycle; }
+	inline unsigned int GetCMDHDTimingFix() const { return CMDHDTimingFix; }
+	inline unsigned int GetCMDUI(void) const { return CMDUI; }
+	inline void SetCMDUI(unsigned int ui) { CMDUI = ui; }
 #endif	
 	const char* GetRomName(int index) const;
 	const char* GetRomName1581() const;
+	const char* GetRomName1571() const;
+	// 1 = also run .d64/.g64 images on the emulated 1571 (D71 always does)
+	inline unsigned int GetD64On1571(void) const { return D64On1571; }
 	inline const char* GetStarFileName() const { return starFileName; }
 	inline unsigned int GetExtraRAM() const { return extraRAM; }
 	inline unsigned int GetRAMBOard() const { return RAMBOard; }
@@ -170,7 +179,7 @@ public:
 	inline unsigned int GetHealthMonitor() const { return noHealthMonitor; }
 	inline unsigned int GetDHCP() const { return useDHCP; }
 	inline float GetTZ() const { return TZ; }
-	inline unsigned int GetPrinter(void) const { return printer; }
+	inline int GetPrinter(void) const { return printer; }
 	inline void SetPrinter(unsigned p) { printer = p; }
 	inline const char *GetPrPath(void) const { return prpath; }
 	inline const char *GetPrDriver(void) const { return prdriver; }
@@ -191,7 +200,8 @@ public:
 	static float GetFloat(char* pString);
 
 private:
-	unsigned int deviceID;
+	int deviceID;
+	bool driveStartDisabled;
 	unsigned int onResetChangeToStartingFolder;
 	unsigned int extraRAM;
 	unsigned int RAMBOard;
@@ -246,12 +256,15 @@ private:
 	unsigned int CMDHDCacheMB;
 	unsigned int CMDHDAtnOutGPIO;
 	unsigned int CMDHDLcdLamps;
+	unsigned int CMDHDHalfCycle;
+	unsigned int CMDHDTimingFix;
 	u8 CMDHDButtonSwap8;
 	u8 CMDHDButtonSwap9;
 	u8 CMDHDButtonWP;
 	u8 CMDHDButtonReset;
 	u8 CMDHDButtonExit;
 	char ROMNameCMDHD[256];
+	unsigned int CMDUI;
 #endif 
 	char starFileName[256];
 	char C128BootSectorName[256];
@@ -270,6 +283,8 @@ private:
 	char ROMNameSlot7[256];
 	char ROMNameSlot8[256];
 	char ROMName1581[256];
+	char ROMName1571[256];
+	unsigned int D64On1571;
 
 	char newDiskType[32];
 
@@ -299,7 +314,7 @@ private:
 	float TZ;
 
 	// printer
-	unsigned int printer;
+	int printer;
 	char prpath[256];
 	char prdriver[16];
 	unsigned int PrinterSound;

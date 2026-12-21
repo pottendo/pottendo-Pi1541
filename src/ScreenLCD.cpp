@@ -92,6 +92,15 @@ void ScreenLCD::WriteChar(bool petscii, u32 x, u32 y, unsigned char c, RGBA colo
 
 void ScreenLCD::PlotPixel(u32 x, u32 y, RGBA colour)
 {
+	// Into the frame buffer only; RefreshPage sends it.
+	if (ssd1306 && x < 128 && y < 64)
+		ssd1306->PlotPixel(x, y, (colour & 0xffffff) ? 1 : 0);
+}
+
+void ScreenLCD::RefreshPage(u32 page)
+{
+	if (ssd1306)
+		ssd1306->RefreshPage(page);
 }
 
 void ScreenLCD::PlotImage(u32* image, int x, int y, int w, int h)

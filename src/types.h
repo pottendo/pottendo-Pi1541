@@ -41,11 +41,12 @@ typedef enum {
 	EXIT_AUTOLOAD
 } EXIT_TYPE;
 
-enum EmulatingMode
-{
+enum EmulatingMode {
+	NONE,
 	IEC_COMMANDS,
 	EMULATING_1541,
 	EMULATING_1581,
+	EMULATING_1571,
 	EMULATING_CMDHD
 };
 

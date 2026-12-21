@@ -433,7 +433,8 @@ void Drive::Reset()
 #endif
 	headTrackPos = 18*2;		// Start with the head over track 19 (Very later Vorpal ie Cakifornia Games) need to have had the last head movement -ve
 	CLOCK_SEL_AB = 3;		// Track 18 will use speed zone 3 (encoder/decoder (ie UE7Counter) clocked at 1.2307Mhz)
-	UpdateHeadSectorPosition();
+	side = 0;
+	UpdateSide();	// also updates the head sector position
 	lastHeadDirection = 0;
 	motor = false;
 	SO = false;
@@ -458,11 +459,11 @@ void Drive::Reset()
 
 void Drive::Insert(DiskImage* diskImage)
 {
-	if (!diskImage || (diskImage->IsD81() || diskImage->IsD71())) 
-		return; // Can't insert D81/D82 images into 1540/1541 drives.
+	if (!diskImage || diskImage->IsD81() || ((diskImage->IsD71() || diskImage->IsMFM()) && !allowDoubleSided))
+		return; // Can't insert D81/D82 images into 1540/1541 drives (D71 and IMD only into a 1571).
 	Eject();
 	this->diskImage = diskImage;
-	UpdateHeadSectorPosition();
+	UpdateSide();	// also updates the head sector position
 	newDiskImageQueuedCylesRemaining = DISK_SWAP_CYCLES_DISK_EJECTING + DISK_SWAP_CYCLES_NO_DISK + DISK_SWAP_CYCLES_DISK_INSERTING;
 }
 
@@ -635,6 +636,7 @@ bool Drive::Update()
 				{
 					UE3Counter = 0;
 					SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+					byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 					if (writing) 
 					{
 						writeShiftRegister = m_pVIA->GetPortA()->GetOutput();
@@ -703,6 +705,7 @@ void Drive::DriveLoopReadNoFluxNoCycles()
 		{
 			UE3Counter = 0;
 			SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+			byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 //			writeShiftRegister = readShiftRegister;
 			m_pVIA->GetPortA()->SetInput(readShiftRegister & 0xff);
 		}
@@ -775,6 +778,7 @@ void Drive::DriveLoopReadNoFlux()
 			{
 				UE3Counter = 0;
 				SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+				byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 	//			writeShiftRegister = readShiftRegister;
 				m_pVIA->GetPortA()->SetInput(readShiftRegister & 0xff);
 			}
@@ -828,6 +832,7 @@ void Drive::DriveLoopReadNoCycles()
 			{
 				UE3Counter = 0;
 				SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+				byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 	//			writeShiftRegister = readShiftRegister;
 				m_pVIA->GetPortA()->SetInput(readShiftRegister & 0xff);
 			}
@@ -893,6 +898,7 @@ void Drive::DriveLoopRead()
 			{
 				UE3Counter = 0;
 				SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+				byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 	//			writeShiftRegister = readShiftRegister;
 				m_pVIA->GetPortA()->SetInput(readShiftRegister & 0xff);
 			}
@@ -935,6 +941,7 @@ void Drive::DriveLoopWrite()
 		{
 			UE3Counter = 0;
 			SO = (m_pVIA->GetFCR() & m6522::FCR_CA2_OUTPUT_MODE0) != 0;	// bit 2 of the FCR indicates "Byte Ready Active" turned on or not.
+			byteCompleted = true;	// 1571: BYTE READY on VIA1 PA7, not gated by SOE
 			writeShiftRegister = m_pVIA->GetPortA()->GetOutput();
 		}
 	}

@@ -52,6 +52,7 @@ public:
 	u32 MeasureText(bool petscii, char *ptr, u32* width = 0, u32* height = 0);
 
 	void PlotPixel(u32 x, u32 y, RGBA colour);
+	void RefreshPage(u32 page);	// one 8 pixel high band of the panel
 
 	void PlotImage(u32* image, int x, int y, int w, int h);
 

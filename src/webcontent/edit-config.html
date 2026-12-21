@@ -41,6 +41,60 @@
   			background-color: transparent;
   			text-decoration: none;
 		}
+		.switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.switch .slider {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 26px;
+    background-color: #888;
+    border-radius: 26px;
+    transition: .2s;
+    flex-shrink: 0;
+}
+
+.switch .slider:before {
+    content: "";
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    left: 3px;
+    top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: .2s;
+}
+
+.switch input:checked + .slider {
+    background-color: #00bc8c;
+}
+
+.switch input:checked + .slider:before {
+    transform: translateX(22px);
+}
+
+.switch input:focus-visible + .slider {
+    outline: 2px solid #2684ff;
+    outline-offset: 3px;
+}
+
 	</style>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -59,6 +113,7 @@
 				<td>
 					<h1 style="text-align:left">Pi1541 WebUI</h1>
 					<p style="text-align:left">by pottendo</p>
+					<p style="text-align:left"><a href="credits.html">Credits</a></p>
 					<h3 style="text-align:left">Change Config</h3>
 				</td>
 				<td>
@@ -96,15 +151,42 @@
 			</table>
 			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
 			<table style="width: 100%;">
-				<tr><td>
-					<div style="display: flex; justify-content: space-between; width: 100%;">
+				<tr>
+					<td><div style="display: flex; justify-content: space-between; width: 100%;">
 						<h4 style="text-align: left">Status</h4>
 						<div style="text-align: right" id="externalText">Loading...</div>
-					</div>
-				</td></tr>
+					</div></td>
+				</tr>
 			</table>
 			<p>%s</p>
 			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
+			<table style="width: 100%;">
+				<tr>
+					<td>
+						<label class="switch">
+							<span>CMD-UI</span>
+							<input type="checkbox" id="UIToggle" %s onchange="toggleSlider('UI', this.checked)">
+							<span class="slider"></span>
+						</label>
+					</td>
+					<td>
+						<label class="switch">
+							<span>Drive</span>
+							<input type="checkbox" id="driveToggle" %s onchange="toggleSlider('drive', this.checked)">
+							<span class="slider"></span>
+						</label>
+					</td>
+					<td>
+						<select id="selID" onchange="selectID(this.value)">
+							<option value="" selected disabled>Select Drive DeviceID --></option>
+							<option value="8">Device 8</option>
+							<option value="9">Device 9</option>
+							<option value="10">Device 10</option>
+							<option value="11">Device 11</option>
+						</select>
+					</td>
+				</tr>
+			</table><hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
 			<h4 style="text-align: left;">Edit configuration</h4>
 			<form action="/edit-config.html" method="post" name="options-form" accept-charset="UTF-8" enctype="multipart/form-data">
 				<div class="form-group">
@@ -153,6 +235,19 @@
 				}
 			};
 		</script>
+ 		<script>
+			function toggleSlider(element, enabled) {
+				window.location.href =
+					"edit-config.html?[TOGGLE]&" + encodeURIComponent(element) + "&" + (enabled ? "1" : "0");
+			};
+		</script>
+		<script>
+			function selectID(ID) {
+				if (!ID) return;
+				window.location.href =
+					"edit-config.html?[SELID]&" + encodeURIComponent(ID);
+			};
+		</script>		
 		<script>
 			fetch('/pistats.html')
 			  .then(response => {

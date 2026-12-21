@@ -67,7 +67,7 @@ void InterruptSystemDisconnectIRQ(unsigned IRQIndex)
 void InterruptSystemEnableIRQ(unsigned IRQIndex)
 {
 #ifndef EXPERIMENTALZERO
-	DEBUG_LOG("InterruptSystemEnableIRQ %d\r\n", IRQIndex);
+	DEBUG_LOG("%s: InterruptSystemEnableIRQ %d\r\n", __FUNCTION__, IRQIndex);
 	DataMemBarrier();
 	write32(ARM_IC_IRQS_ENABLE(IRQIndex), ARM_IRQ_MASK(IRQIndex));
 	DataMemBarrier();

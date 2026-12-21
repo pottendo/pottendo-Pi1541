@@ -22,6 +22,17 @@
 #include "DiskImage.h"
 #include "gcr.h"
 #include "debug.h"
+#include <stdio.h>
+
+#if defined(SWAPLOG)
+// Steps of saving a changed image in swap-diag.txt, to find where a save hangs.
+extern char swapLog[8192];
+extern int swapLogLen;
+void SwapLogWrite(void);
+#define SAVELOG(...) do { if (swapLogLen < (int)sizeof(swapLog)) swapLogLen += snprintf(swapLog + swapLogLen, sizeof(swapLog) - swapLogLen, __VA_ARGS__); SwapLogWrite(); } while (0)
+#else
+#define SAVELOG(...)
+#endif
 #include <string.h>
 #include <ctype.h>
 #include "lz.h"
@@ -227,6 +238,13 @@ void DiskImage::Close()
 			memset(tracksD81, 0, sizeof(tracksD81));
 		break;
 #endif		
+#if defined(PI1571SUPPORT)
+		case IMD:
+			CloseIMD();
+			memset(tracksD81, 0, sizeof(tracksD81));
+			memset(trackD81SyncBits, 0, sizeof(trackD81SyncBits));
+		break;
+#endif
 		case T64:
 			CloseT64();
 			memset(tracks, 0x55, sizeof(tracks));
@@ -251,10 +269,10 @@ void DiskImage::DumpTrack(unsigned track)
 	unsigned char* src = tracks[track];
 #endif
 	unsigned trackLength = trackLengths[track];
-	DEBUG_LOG("track = %d trackLength = %d\r\n", track, trackLength);
+	DEBUG_LOG("%s: track = %d trackLength = %d\r\n", __FUNCTION__, track, trackLength);
 	for (unsigned index = 0; index < trackLength; ++index)
 	{
-		DEBUG_LOG("%d %02x\r\n", index, src[index]);
+		DEBUG_LOG("%s: %d %02x\r\n", __FUNCTION__, index, src[index]);
 	}
 }
 
@@ -358,7 +376,7 @@ bool DiskImage::WriteD64(char* name)
 
 	if (!GetID(34, id))
 	{
-		DEBUG_LOG("Cannot find directory sector.\r\n");
+		DEBUG_LOG("%s: Cannot find directory sector.\r\n", __FUNCTION__);
 		return false;
 	}
 
@@ -373,7 +391,7 @@ bool DiskImage::WriteD64(char* name)
 		BYTE d64data[MAXBLOCKSONDISK * 256], *d64ptr;
 		int blocks_to_save = 0;
 
-		DEBUG_LOG("Writing D64 file...\r\n");
+		DEBUG_LOG("%s: Writing D64 file...\r\n", __FUNCTION__);
 
 		memset(d64data, 0, sizeof(d64data));
 
@@ -399,7 +417,7 @@ bool DiskImage::WriteD64(char* name)
 		if (f_write(&fp, d64data, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
 			SetACTLed(false);
-			DEBUG_LOG("Cannot write d64 data.\r\n");
+			DEBUG_LOG("%s: Cannot write d64 data.\r\n", __FUNCTION__);
 			f_close(&fp);
 			return false;
 		}
@@ -409,13 +427,13 @@ bool DiskImage::WriteD64(char* name)
 		//f_utime(fileInfo->fname, fileInfo);
 		SetACTLed(false);
 
-		DEBUG_LOG("Converted %d blocks into D64 file\r\n", blocks_to_save);
+		DEBUG_LOG("%s: Converted %d blocks into D64 file\r\n", __FUNCTION__, blocks_to_save);
 
 		return true;
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -432,12 +450,13 @@ void DiskImage::CloseD64()
 
 bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size)
 {
-	unsigned char errorinfo[MAXBLOCKSONDISK * 2];
-	unsigned last_track;
+#if defined(PI1571SUPPORT)
+	// A D71 is two D64 sides: tracks 1-35 on side 0, 36-70 on side 1, each
+	// side with the 1541's speed zones. Side 1 is stored from half track
+	// D71_SIDE1_HALFTRACK (84) on, so that both sides keep the full 84 half
+	// tracks a head can step to.
+	static unsigned char errorinfo[BLOCKSONDISK * 2];
 	unsigned sector_ref;
-	unsigned sectors;
-	unsigned speedZoneIndex;
-	unsigned sectorSize;
 	unsigned char error;
 	Close();
 
@@ -450,136 +469,96 @@ bool DiskImage::OpenD71(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 	attachedImageSize = size;
 	memset(errorinfo, SECTOR_OK, sizeof(errorinfo));
-	switch (size)
+	if (size == BLOCKSONDISK * 2 * 257)		// 70 track image with errorinfo
+		memcpy(errorinfo, diskImage + (BLOCKSONDISK * 2 * 256), BLOCKSONDISK * 2);
+
+	for (unsigned half = 0; half < HALF_TRACK_COUNT * 2; ++half)
 	{
-		case (BLOCKSONDISK * 2 * 257):		// 70 track image with errorinfo
-			memcpy(errorinfo, diskImage + (BLOCKSONDISK * 2 * 256), BLOCKSONDISK * 2);
-			/* FALLTHROUGH */
-		case (BLOCKSONDISK * 2 * 256):		// 70 track image w/o errorinfo
-			last_track = 70;
-			break;
-
-		//case (MAXBLOCKSONDISK * 2 * 257):	// 80 track image with errorinfo
-		//	memcpy(errorinfo, diskImage + (MAXBLOCKSONDISK * 2 * 256), MAXBLOCKSONDISK * 2);
-		//	/* FALLTHROUGH */
-		//case (MAXBLOCKSONDISK * 2 * 256):	// 40 track image w/o errorinfo
-		//	last_track = 80;
-		//	break;
-
-		default:  // non-standard images, attempt to load anyway
-			last_track = MAX_TRACK_D64 * 2;
-			break;
+		unsigned trackOnSide = (half % HALF_TRACK_COUNT) >> 1;
+		trackLengths[half] = trackSize[GetSpeedZoneIndexD64(trackOnSide)];
+		trackUsed[half] = false;
+		trackDirty[half] = false;
+		memset(TrackPtr(half), 0, MAX_TRACK_LENGTH);
 	}
 
 	sector_ref = 0;
-	for (unsigned halfTrackIndex = 0; halfTrackIndex < (last_track * 2); ++halfTrackIndex)
+	for (unsigned side = 0; side < 2; ++side)
 	{
-		//DEBUG_LOG("%s: halfTrackIndex %d, last_track = %d", __FUNCTION__, halfTrackIndex, last_track);
-		unsigned char track = (halfTrackIndex >> 1);
-#if defined(EXPERIMENTALZERO)
-		unsigned char* dest = &tracks[halfTrackIndex << 13];
-#else
-		unsigned char* dest = tracks[halfTrackIndex];
-#endif
-		trackLengths[halfTrackIndex] = trackSize[GetSpeedZoneIndexD64(track)];
-
-		if ((halfTrackIndex & 1) == 0)
+		for (unsigned t = 0; t < 35; ++t)
 		{
-			if (offset < size)
+			unsigned half = side * D71_SIDE1_HALFTRACK + t * 2;
+			unsigned char* dest = TrackPtr(half);
+			unsigned speedZoneIndex = GetSpeedZoneIndexD64(t);
+			unsigned sectors = sectorsPerTrack[speedZoneIndex];
+			unsigned sectorSize = GCR_SYNC_LENGTH + GCR_HEADER_LENGTH + GCR_HEADER_GAP_LENGTH + GCR_SYNC_LENGTH + GCR_SECTOR_DATA_LENGTH + gapSize[speedZoneIndex];
+			if (offset >= size)
+				break;
+			trackUsed[half] = true;
+			for (unsigned sectorNo = 0; sectorNo < sectors; ++sectorNo)
 			{
-				trackUsed[halfTrackIndex] = true;
-				speedZoneIndex = GetSpeedZoneIndexD64(track);
-				sectors = sectorsPerTrack[speedZoneIndex];
-				sectorSize = GCR_SYNC_LENGTH + GCR_HEADER_LENGTH + GCR_HEADER_GAP_LENGTH + GCR_SYNC_LENGTH + GCR_SECTOR_DATA_LENGTH + gapSize[speedZoneIndex];
-				for (unsigned sectorNo = 0; sectorNo < sectors; ++sectorNo)
-				{
-					error = errorinfo[sector_ref++];
-					convert_sector_to_GCR(diskImage + offset, dest, track + 1, sectorNo, diskImage + 0x165A2, error, sectorSize);
-					dest += sectorSize;
-					offset += SECTOR_LENGTH;
-				}
+				error = errorinfo[sector_ref++];
+				// The header carries the logical track, 36-70 on side 1.
+				convert_sector_to_GCR(diskImage + offset, dest, side * 35 + t + 1, sectorNo, diskImage + 0x165A2, error, sectorSize);
+				dest += sectorSize;
+				offset += SECTOR_LENGTH;
 			}
-			else
-			{
-				trackUsed[halfTrackIndex] = false;
-			}
-		}
-		else
-		{
-			trackUsed[halfTrackIndex] = false;
 		}
 	}
 	diskType = D71;
+	dirty = false;
 	return true;
+#else
+	return false;
+#endif
 }
 
 bool DiskImage::WriteD71()
 {
+#if defined(PI1571SUPPORT)
 	if (readOnly)
 		return true;
 
-	//FIL fp;
-	//FRESULT res = f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE);
-	//if (res == FR_OK)
-	//{
-	//	u32 bytesToWrite;
-	//	u32 bytesWritten;
-
-	//	int track, sector;
-	//	BYTE id[3];
-	//	BYTE d71data[MAXBLOCKSONDISK * 256 * 2], *d71ptr;
-	//	int blocks_to_save = 0;
-
-	//	DEBUG_LOG("Writing D71 file...\r\n");
-
-	//	memset(d71data, 0, sizeof(d71data));
-
-	//	if (!GetID(34, id, tracksD81[34][0]))
-	//	{
-	//		DEBUG_LOG("Cannot find directory sector.\r\n");
-	//		return false;
-	//	}
-	//	d71ptr = d71data;
-	//	//for (track = 0; track <= 40 * 2; track += 2)
-	//	for (track = 0; track <= 35 * 2; track += 2)
-	//	{
-	//		if (trackUsed[track])
-	//		{
-	//			//printf("Track %d\n", track);
-
-	//			for (sector = 0; sector < SectorsPerTrack[track / 2]; sector++)
-	//			{
-	//				ConvertSector(track, sector, d71ptr, tracksD81[track][0]);
-	//				d71ptr += 256;
-	//				blocks_to_save++;
-	//			}
-	//		}
-	//	}
-
-	//	bytesToWrite = blocks_to_save * 256;
-	//	SetACTLed(true);
-	//	if (f_write(&fp, d71data, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
-	//	{
-	//		SetACTLed(false);
-	//		DEBUG_LOG("Cannot write d71 data.\r\n");
-	//		f_close(&fp);
-	//		return false;
-	//	}
-
-	//	f_close(&fp);
-
-	//	//f_utime(fileInfo->fname, fileInfo);
-	//	SetACTLed(false);
-
-	//	DEBUG_LOG("Converted %d blocks into D71 file\r\n", blocks_to_save);
-
-	//	return true;
-	//}
-	//else
+	static BYTE d71data[BLOCKSONDISK * 2 * 256];
+	BYTE* d71ptr = d71data;
+	memset(d71data, 0, sizeof(d71data));
+	DEBUG_LOG("%s: Writing D71 file...", __FUNCTION__);
+	for (unsigned side = 0; side < 2; ++side)
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		for (unsigned t = 0; t < 35; ++t)
+		{
+			unsigned half = side * D71_SIDE1_HALFTRACK + t * 2;
+			unsigned sectors = sectorsPerTrack[GetSpeedZoneIndexD64(t)];
+			for (unsigned sector = 0; sector < sectors; sector++)
+			{
+				if (trackUsed[half])
+					ConvertSector(half, sector, d71ptr);
+				d71ptr += 256;
+			}
+		}
+		SAVELOG("    D71 side %u decoded\r\n", side);
+	}
+	// Decode first and only then truncate the file: a hang or a reset while
+	// decoding leaves the old image whole.
+	FIL fp;
+	FRESULT res = f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE);
+	if (res != FR_OK)
+	{
+		SAVELOG("    D71 open for write failed (%d)\r\n", (int)res);
 		return false;
 	}
+	UINT bytesToWrite = d71ptr - d71data;
+	UINT bytesWritten;
+	SetACTLed(true);
+	bool ok = f_write(&fp, d71data, bytesToWrite, &bytesWritten) == FR_OK && bytesToWrite == bytesWritten;
+	f_close(&fp);
+	SetACTLed(false);
+	SAVELOG("    D71 written, %s\r\n", ok ? "ok" : "FAILED");
+	if (!ok)
+		DEBUG_LOG("%s: Cannot write d71 data.", __FUNCTION__);
+	return ok;
+#else
+	return false;
+#endif
 }
 
 void DiskImage::CloseD71()
@@ -591,6 +570,315 @@ void DiskImage::CloseD71()
 	}
 	attachedImageSize = 0;
 }
+
+#if defined(PI1571SUPPORT)
+///////////////////////////////////////////////////////////////////////////////////////
+// IMD (ImageDisk) images: MFM disks for the 1571's WD1770, such as the CP/M
+// formats CP/M 3.0 on the C128 reads (Kaypro, Osborne, IBM CP/M-86, Epson).
+// The file describes every track itself (sector numbers, sizes, the ID
+// fields' cylinder and head bytes), so no table of formats is needed.
+// Each track is laid out as MFM bytes in tracksD81[cylinder][head], the
+// same way the 1581 emulation stores a D81, and written back on close.
+///////////////////////////////////////////////////////////////////////////////////////
+static const unsigned MFM_TRACK_BYTES = 6250;	// 250 kbit/s at 300 rpm
+static const unsigned IMD_MAX_SECTORS = 64;
+
+bool DiskImage::BuildMFMTrack(unsigned cyl, unsigned head, unsigned nsec, unsigned sizeCode,
+	const unsigned char* ids, const unsigned char* cylMap, const unsigned char* headMap,
+	const unsigned char* types, const unsigned char* const* data)
+{
+	unsigned size = 128u << sizeCode;
+	unsigned need = 80 + nsec * (62 + size);	// gap 4a, then ID + gap 2 + data per sector
+	if (cyl >= HALF_TRACK_COUNT || head > 1 || need > MAX_TRACK_LENGTH)
+		return false;
+	unsigned gap3 = 54;
+	if (nsec && need + nsec * gap3 > MFM_TRACK_BYTES)
+		gap3 = need < MFM_TRACK_BYTES ? (MFM_TRACK_BYTES - need) / nsec : 1;
+	if (gap3 == 0)
+		gap3 = 1;
+	if (need + nsec * gap3 > MAX_TRACK_LENGTH)
+		gap3 = 0;
+
+	unsigned char* track = tracksD81[cyl][head];
+	memset(track, 0x4e, MAX_TRACK_LENGTH);
+	memset(trackD81SyncBits[cyl][head], 0, MAX_TRACK_LENGTH >> 3);
+	unsigned char* dest = track + 80;
+	for (unsigned i = 0; i < nsec; ++i)
+	{
+		memset(dest, 0, 12); dest += 12;
+		unsigned pos = dest - track;
+		for (unsigned k = 0; k < 3; ++k)
+			SetD81SyncBit(cyl, head, pos + k, true);
+		crc = 0xffff;
+		OutputD81HeaderByte(dest, 0xa1);
+		OutputD81HeaderByte(dest, 0xa1);
+		OutputD81HeaderByte(dest, 0xa1);
+		OutputD81HeaderByte(dest, 0xfe);
+		OutputD81HeaderByte(dest, cylMap ? cylMap[i] : (unsigned char)cyl);
+		OutputD81HeaderByte(dest, headMap ? headMap[i] : (unsigned char)head);
+		OutputD81HeaderByte(dest, ids[i]);
+		OutputD81HeaderByte(dest, (unsigned char)sizeCode);
+		*dest++ = (unsigned char)(crc >> 8);
+		*dest++ = (unsigned char)(crc & 0xff);
+		dest += 22;									// gap 2 (0x4e)
+
+		unsigned char type = types[i];
+		if (type == 0)								// no data for this sector
+		{
+			dest += 12 + 4 + size + 2;
+		}
+		else
+		{
+			memset(dest, 0, 12); dest += 12;
+			pos = dest - track;
+			for (unsigned k = 0; k < 3; ++k)
+				SetD81SyncBit(cyl, head, pos + k, true);
+			bool deleted = type == 3 || type == 4 || type == 7 || type == 8;
+			bool compressed = (type & 1) == 0;
+			crc = 0xffff;
+			OutputD81HeaderByte(dest, 0xa1);
+			OutputD81HeaderByte(dest, 0xa1);
+			OutputD81HeaderByte(dest, 0xa1);
+			OutputD81HeaderByte(dest, deleted ? 0xf8 : 0xfb);
+			for (unsigned j = 0; j < size; ++j)
+				OutputD81HeaderByte(dest, compressed ? data[i][0] : data[i][j]);
+			*dest++ = (unsigned char)(crc >> 8);
+			*dest++ = (unsigned char)(crc & 0xff);
+		}
+		dest += gap3;								// gap 3 (0x4e)
+	}
+	unsigned length = dest - track;
+	if (length < MFM_TRACK_BYTES)
+		length = MFM_TRACK_BYTES;
+	if (length > MAX_TRACK_LENGTH)
+		length = MAX_TRACK_LENGTH;
+	if (length > trackLengths[cyl])					// both heads use the cylinder's length
+		trackLengths[cyl] = length;
+	trackUsed[cyl] = true;
+	return true;
+}
+
+bool DiskImage::OpenIMD(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size)
+{
+	Close();
+	this->fileInfo = fileInfo;
+
+	if (size < 4 || memcmp(diskImage, "IMD", 3) != 0)
+	{
+		DEBUG_LOG("%s: IMD: no IMD header", __FUNCTION__);
+		return false;
+	}
+	unsigned p = 0;
+	while (p < size && diskImage[p] != 0x1a)
+		p++;
+	if (p >= size)
+		return false;
+	p++;
+	imdCommentLength = p;
+	if (imdCommentLength > sizeof(imdComment))
+	{
+		imdCommentLength = sizeof(imdComment);
+		memcpy(imdComment, diskImage, imdCommentLength);
+		imdComment[imdCommentLength - 1] = 0x1a;
+	}
+	else
+		memcpy(imdComment, diskImage, imdCommentLength);
+
+	memset(imdMode, 0xff, sizeof(imdMode));
+	memset(tracksD81, 0x4e, sizeof(tracksD81));
+	memset(trackD81SyncBits, 0, sizeof(trackD81SyncBits));
+	memset(trackLengths, 0, sizeof(trackLengths));
+
+	unsigned tracksRead = 0;
+	while (p + 5 <= size)
+	{
+		unsigned mode = diskImage[p];
+		unsigned cyl = diskImage[p + 1];
+		unsigned headByte = diskImage[p + 2];
+		unsigned nsec = diskImage[p + 3];
+		unsigned sizeCode = diskImage[p + 4];
+		p += 5;
+		if (nsec > IMD_MAX_SECTORS || sizeCode > 3)	// (0xff: a size per sector - not supported)
+		{
+			DEBUG_LOG("%s: IMD: unsupported track record (cyl %u, %u sectors, size %u)", __FUNCTION__, cyl, nsec, sizeCode);
+			break;
+		}
+		unsigned head = headByte & 1;
+		const unsigned char* ids = diskImage + p; p += nsec;
+		const unsigned char* cylMap = 0;
+		const unsigned char* headMap = 0;
+		if (headByte & 0x80) { cylMap = diskImage + p; p += nsec; }
+		if (headByte & 0x40) { headMap = diskImage + p; p += nsec; }
+		unsigned char types[IMD_MAX_SECTORS];
+		const unsigned char* data[IMD_MAX_SECTORS];
+		unsigned sectorSize = 128u << sizeCode;
+		bool ok = true;
+		for (unsigned i = 0; i < nsec && ok; ++i)
+		{
+			if (p >= size) { ok = false; break; }
+			unsigned char type = diskImage[p++];
+			types[i] = type;
+			data[i] = diskImage + p;
+			if (type > 8)
+				ok = false;
+			else if (type != 0)
+				p += (type & 1) ? sectorSize : 1;
+		}
+		if (!ok || p > size)
+			break;
+		if (BuildMFMTrack(cyl, head, nsec, sizeCode, ids, cylMap, headMap, types, data))
+		{
+			imdMode[cyl][head] = (unsigned char)mode;
+			tracksRead++;
+		}
+	}
+	if (!tracksRead)
+		return false;
+	// Cylinders the file does not have: unformatted (no IDs), normal length.
+	for (unsigned cyl = 0; cyl < HALF_TRACK_COUNT; ++cyl)
+		if (!trackLengths[cyl])
+			trackLengths[cyl] = MFM_TRACK_BYTES;
+	attachedImageSize = size;
+	diskType = IMD;
+	dirty = false;
+	DEBUG_LOG("%s: IMD: %u tracks", __FUNCTION__, tracksRead);
+	return true;
+}
+
+bool DiskImage::WriteIMD()
+{
+	if (readOnly)
+		return true;
+
+	struct Sector { unsigned char c, h, r, n, type; unsigned data; };
+	static Sector sectors[IMD_MAX_SECTORS];
+	// Written track by track through a buffer of one track: a buffer for the
+	// whole image (1.4 MB) is often not to be had on the Pi, and a failed
+	// allocation there stops the Pi (it hung when leaving the emulation).
+	static unsigned char out[MAX_TRACK_LENGTH + 4 * IMD_MAX_SECTORS + 8];
+	FIL fp;
+	if (f_open(&fp, fileInfo->fname, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
+	{
+		DEBUG_LOG("%s: Failed to open %s for write", __FUNCTION__, fileInfo->fname);
+		return false;
+	}
+	SetACTLed(true);
+	UINT bytesWritten;
+	bool ok = f_write(&fp, imdComment, imdCommentLength, &bytesWritten) == FR_OK && bytesWritten == imdCommentLength;
+
+	for (unsigned cyl = 0; cyl < HALF_TRACK_COUNT; ++cyl)
+	{
+		for (unsigned head = 0; head < 2; ++head)
+		{
+			// Read back what is on the track now: ID fields and data fields.
+			const unsigned char* t = tracksD81[cyl][head];
+			unsigned length = trackLengths[cyl];
+			unsigned n = 0;
+			int current = -1;
+			for (unsigned i = 0; i + 4 < length; )
+			{
+				if (IsD81ByteASync(cyl, head, i) && IsD81ByteASync(cyl, head, i + 1) && IsD81ByteASync(cyl, head, i + 2))
+				{
+					unsigned char mark = t[i + 3];
+					if (mark == 0xfe && n < IMD_MAX_SECTORS && i + 8 < length)
+					{
+						Sector& s = sectors[n];
+						s.c = t[i + 4]; s.h = t[i + 5]; s.r = t[i + 6]; s.n = t[i + 7] & 3;
+						s.type = 0; s.data = 0;
+						current = n++;
+						i += 10;
+						continue;
+					}
+					if ((mark == 0xfb || mark == 0xf8) && current >= 0)
+					{
+						Sector& s = sectors[current];
+						s.type = mark == 0xf8 ? 3 : 1;
+						s.data = i + 4;
+						current = -1;
+						i += 4 + (128u << s.n);
+						continue;
+					}
+					i += 3;
+					continue;
+				}
+				i++;
+			}
+
+			// Tracks the file did not have are written once they were formatted.
+			if (imdMode[cyl][head] == 0xff && n == 0)
+				continue;
+			unsigned char* o = out;
+			unsigned char mode = imdMode[cyl][head] == 0xff ? 5 : imdMode[cyl][head];	// 5: MFM 250 kbit/s
+			unsigned sizeCode = n ? sectors[0].n : 2;
+			unsigned size = 128u << sizeCode;
+			bool needCyl = false, needHead = false;
+			for (unsigned i = 0; i < n; ++i)
+			{
+				if (sectors[i].c != cyl) needCyl = true;
+				if (sectors[i].h != head) needHead = true;
+			}
+			*o++ = mode;
+			*o++ = (unsigned char)cyl;
+			*o++ = (unsigned char)(head | (needCyl ? 0x80 : 0) | (needHead ? 0x40 : 0));
+			*o++ = (unsigned char)n;
+			*o++ = (unsigned char)sizeCode;
+			for (unsigned i = 0; i < n; ++i) *o++ = sectors[i].r;
+			if (needCyl) for (unsigned i = 0; i < n; ++i) *o++ = sectors[i].c;
+			if (needHead) for (unsigned i = 0; i < n; ++i) *o++ = sectors[i].h;
+			for (unsigned i = 0; i < n; ++i)
+			{
+				const Sector& s = sectors[i];
+				if (s.type == 0 || s.data + size > MAX_TRACK_LENGTH)
+				{
+					*o++ = 0;
+					continue;
+				}
+				const unsigned char* d = t + s.data;
+				bool same = true;
+				for (unsigned j = 1; j < size && same; ++j)
+					same = d[j] == d[0];
+				if (same)
+				{
+					*o++ = s.type + 1;	// compressed: one byte for the whole sector
+					*o++ = d[0];
+				}
+				else
+				{
+					*o++ = s.type;
+					memcpy(o, d, size);
+					o += size;
+				}
+			}
+			UINT bytesToWrite = o - out;
+			if (ok)
+				ok = f_write(&fp, out, bytesToWrite, &bytesWritten) == FR_OK && bytesToWrite == bytesWritten;
+		}
+	}
+
+	f_close(&fp);
+	SetACTLed(false);
+	if (!ok)
+		DEBUG_LOG("%s: Cannot write IMD data.", __FUNCTION__);
+	return ok;
+}
+
+void DiskImage::CloseIMD()
+{
+	if (dirty)
+	{
+		WriteIMD();
+		dirty = false;
+	}
+	attachedImageSize = 0;
+}
+
+bool DiskImage::IsDiskImageIMDExtention(const char* diskImageName)
+{
+	char* ext = strrchr((char*)diskImageName, '.');
+	return ext && toupper((char)ext[1]) == 'I' && toupper((char)ext[2]) == 'M' && toupper((char)ext[3]) == 'D' && ext[4] == 0;
+}
+#endif /* PI1571SUPPORT */
+
 
 #if defined(PI1581SUPPORT)
 bool DiskImage::OpenD81(const FILINFO* fileInfo, unsigned char* diskImage, unsigned size)
@@ -880,7 +1168,7 @@ bool DiskImage::WriteD81(char *name)
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -992,7 +1280,7 @@ bool DiskImage::WriteG64(char* name)
 		int index = 0, track;
 		BYTE buffer[MAX_TRACK_LENGTH], tempfillbyte;
 
-		DEBUG_LOG("Writing G64 file...\r\n");
+		DEBUG_LOG("%s: Writing G64 file...\r\n", __FUNCTION__);
 		//DEBUG_LOG("G64 Track Length = %d", G64_TRACK_MAXLEN);
 
 		strcpy((char *)header, "GCR-1541");
@@ -1006,7 +1294,7 @@ bool DiskImage::WriteG64(char* name)
 		if (f_write(&fp, header, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
 			SetACTLed(false);
-			DEBUG_LOG("Cannot write G64 header.\r\n");
+			DEBUG_LOG("%s: Cannot write G64 header.\r\n", __FUNCTION__);
 			f_close(&fp);
 			return false;
 		}
@@ -1056,7 +1344,7 @@ bool DiskImage::WriteG64(char* name)
 			if (f_write(&fp, gcr_track, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 			{
 				SetACTLed(false);
-				DEBUG_LOG("Cannot write track data.\r\n");
+				DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 				f_close(&fp);
 				return false;
 			}
@@ -1070,7 +1358,7 @@ bool DiskImage::WriteG64(char* name)
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -1110,7 +1398,7 @@ bool DiskImage::OpenNIB(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 			unsigned char v = diskImage[0x11 + h_index];
 			trackDensity[track] = (v & 0x03);
 
-			DEBUG_LOG("Converting NIB track %d (%d.%d)\r\n", track, track >> 1, track & 1 ? 5 : 0);
+			DEBUG_LOG("%s: Converting NIB track %d (%d.%d)\r\n", __FUNCTION__, track, track >> 1, track & 1 ? 5 : 0);
 
 			unsigned char* nibdata = diskImage + (t_index * NIB_TRACK_LENGTH) + 0x100;
 			int align;
@@ -1135,7 +1423,7 @@ bool DiskImage::OpenNIB(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 		}
 
 
-		DEBUG_LOG("Successfully parsed NIB data for %d tracks\n", t_index);
+		DEBUG_LOG("%s: Successfully parsed NIB data for %d tracks\n", __FUNCTION__, t_index);
 		diskType = NIB;
 		return true;
 	}
@@ -1158,7 +1446,7 @@ bool DiskImage::WriteNIB()
 		char header[0x100];
 		int header_entry = 0;
 
-		DEBUG_LOG("Converting to NIB format...\n");
+		DEBUG_LOG("%s: Converting to NIB format...\n", __FUNCTION__);
 
 		memset(header, 0, sizeof(header));
 
@@ -1179,7 +1467,7 @@ bool DiskImage::WriteNIB()
 		SetACTLed(true);
 		if (f_write(&fp, header, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 		{
-			DEBUG_LOG("Cannot write track data.\r\n");
+			DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 		}
 		else
 		{
@@ -1194,7 +1482,7 @@ bool DiskImage::WriteNIB()
 					if (f_write(&fp, tracks[track], bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 #endif
 					{
-						DEBUG_LOG("Cannot write track data.\r\n");
+						DEBUG_LOG("%s: Cannot write track data.\r\n", __FUNCTION__);
 					}
 				}
 			}
@@ -1203,13 +1491,13 @@ bool DiskImage::WriteNIB()
 
 		f_close(&fp);
 
-		DEBUG_LOG("nSuccessfully saved NIB\r\n");
+		DEBUG_LOG("%s: nSuccessfully saved NIB\r\n", __FUNCTION__);
 
 		return true;
 	}
 	else
 	{
-		DEBUG_LOG("Failed to open %s for write\r\n", fileInfo->fname);
+		DEBUG_LOG("%s: Failed to open %s for write\r\n", __FUNCTION__, fileInfo->fname);
 		return false;
 	}
 }
@@ -1257,7 +1545,7 @@ bool DiskImage::WriteNBZ()
 			UINT bytesRead;
 			f_read(&fp, readBuffer, READBUFFER_SIZE, &bytesRead);
 			f_close(&fp);
-			DEBUG_LOG("Reloaded %s - %d for compression\r\n", fileInfo->fname, bytesRead);
+			DEBUG_LOG("%s: Reloaded %s - %d for compression\r\n", __FUNCTION__, fileInfo->fname, bytesRead);
 			bytesRead = LZ_Compress(readBuffer, compressionBuffer, bytesRead);
 
 			if (bytesRead)
@@ -1270,7 +1558,7 @@ bool DiskImage::WriteNBZ()
 
 					if (f_write(&fp, compressionBuffer, bytesToWrite, &bytesWritten) != FR_OK || bytesToWrite != bytesWritten)
 					{
-						DEBUG_LOG("Cannot write NBZ data.\r\n");
+						DEBUG_LOG("%s: Cannot write NBZ data.\r\n", __FUNCTION__);
 					}
 					else
 					{
@@ -1322,7 +1610,7 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 		unsigned char* newDiskImage = (unsigned char*)malloc(READBUFFER_SIZE);
 
-		DEBUG_LOG("T64 %d %d %d %s\r\n", version, entries, entriesUsed, name);
+		DEBUG_LOG("%s: T64 %d %d %d %s\r\n", __FUNCTION__, version, entries, entriesUsed, name);
 
 		if (entriesUsed == 0)
 			entriesUsed = 1;
@@ -1342,7 +1630,7 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 					int offset = 0x40 + entryIndex * 32;
 					u8 type = diskImage[offset];
 					u8 fileType = diskImage[offset + 1];
-					DEBUG_LOG("type=%d\r\n", fileType);
+					DEBUG_LOG("%s: type=%d\r\n", __FUNCTION__, fileType);
 
 					//if (fileType == DIRECTRY_ENTRY_FILE_TYPE_PRG)
 					{
@@ -1355,8 +1643,8 @@ bool DiskImage::OpenT64(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 						unsigned char* data = (unsigned char*)malloc(length + 2);
 
-						DEBUG_LOG("sa=%04x ea=%04x l=%d\r\n", startAddress, endAddress, length);
-						DEBUG_LOG("n=%s\r\n", nameEntry);
+						DEBUG_LOG("%s: sa=%04x ea=%04x l=%d\r\n", __FUNCTION__, startAddress, endAddress, length);
+						DEBUG_LOG("%s: n=%s\r\n", __FUNCTION__, nameEntry);
 
 						if (data)
 						{
@@ -1444,6 +1732,8 @@ bool DiskImage::OpenPRG(const FILINFO* fileInfo, unsigned char* diskImage, unsig
 
 bool DiskImage::GetDecodedSector(u32 track, u32 sector, u8* buffer)
 {
+	if (IsMFM())
+		return false;	// no CBM directory on an MFM disk
 	if (track > 0)
 	{
 		track = (track - 1) * 2;
@@ -1477,6 +1767,10 @@ DiskImage::DiskType DiskImage::GetDiskImageTypeViaExtention(const char* diskImag
 			return D81;
 		else if (IsDiskImageD71Extention(diskImageName))
 			return D71;
+#if defined(PI1571SUPPORT)
+		else if (IsDiskImageIMDExtention(diskImageName))
+			return IMD;
+#endif
 #if defined (CMDHD_SUPPORT)			
 		else if (IsDiskImageCMDHDExtention(diskImageName))
 			return DHD;
@@ -1634,14 +1928,14 @@ void DiskImage::DecodeBlock(unsigned track, int bitIndex, unsigned char* buf, in
 #if defined(EXPERIMENTALZERO)
 	unsigned char* end = &tracks[track << 13] + trackLengths[track];
 #else
-	unsigned char* end = tracks[track] + trackLengths[track];
+	unsigned char* end = TrackPtr(track) + trackLengths[track];
 #endif
 
 	shift = bitIndex & 7;
 #if defined(EXPERIMENTALZERO)
 	offset = &tracks[track << 13] + (bitIndex >> 3);
 #else
-	offset = tracks[track] + (bitIndex >> 3);
+	offset = TrackPtr(track) + (bitIndex >> 3);
 #endif
 
 	byte = offset[0] << shift;
@@ -1654,7 +1948,7 @@ void DiskImage::DecodeBlock(unsigned track, int bitIndex, unsigned char* buf, in
 #if defined(EXPERIMENTALZERO)
 				offset = &tracks[track << 13];
 #else
-				offset = tracks[track];
+				offset = TrackPtr(track);
 #endif
 		
 			if (shift)
@@ -1678,7 +1972,7 @@ int DiskImage::FindSync(unsigned track, int bitIndex, int maxBits, int* syncStar
 #if defined(EXPERIMENTALZERO)
 	unsigned char byte = tracks[(track << 13) + (bitIndex >> 3)] << (bitIndex & 7);
 #else
-	unsigned char byte = tracks[track][bitIndex >> 3] << (bitIndex & 7);
+	unsigned char byte = TrackPtr(track)[bitIndex >> 3] << (bitIndex & 7);
 #endif
 	bool prevBitZero = true;
 
@@ -1714,7 +2008,7 @@ int DiskImage::FindSync(unsigned track, int bitIndex, int maxBits, int* syncStar
 #if defined(EXPERIMENTALZERO)
 			byte = tracks[(track << 13)+(bitIndex >> 3)];
 #else
-			byte = tracks[track][bitIndex >> 3];
+			byte = TrackPtr(track)[bitIndex >> 3];
 #endif
 		}
 	}
@@ -1729,7 +2023,9 @@ int DiskImage::FindSectorHeader(unsigned track, unsigned sector, unsigned char* 
 
 	bitIndex = 0;
 	bitIndexPrev = -1;
-	for (;;)
+	// A track holds at most a few hundred syncs; the cap keeps a damaged
+	// track from keeping the search (and the save) going forever.
+	for (int syncs = 0; syncs < 4096; ++syncs)
 	{
 		bitIndex = FindSync(track, bitIndex, NIB_TRACK_LENGTH * 8);
 		if (bitIndexPrev == bitIndex)
@@ -1834,6 +2130,46 @@ unsigned DiskImage::CreateNewDiskInRAM(const char* filenameNew, const char* ID, 
 	}
 
 	return (unsigned)(dest - destBuffer);
+}
+
+unsigned DiskImage::CreateNewD71DiskInRAM(const char* filenameNew, const char* ID, unsigned char* destBuffer)
+{
+	if (!destBuffer)
+		destBuffer = DiskImage::readBuffer;
+
+	const unsigned imageSize = BLOCKSONDISK * 2 * SECTOR_LENGTH;
+	memset(destBuffer, 0, imageSize);
+	unsigned char* bam = destBuffer + DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR * SECTOR_LENGTH;
+	memcpy(bam, blankD64DIRBAM, SECTOR_LENGTH);
+	bam[3] = 0x80;
+	destBuffer[(DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR + 1) * SECTOR_LENGTH + 1] = 0xff;
+
+	if (!filenameNew)
+		filenameNew = "POTTENDO";
+	const char* name = strrchr(filenameNew, '/');
+	name = name ? name + 1 : filenameNew;
+	size_t nameLength = strlen(name);
+	if ((nameLength >= 4) && 
+		((strcmp(name + nameLength - 4, ".d71") == 0) || (strcmp(name + nameLength - 4, ".D71") == 0)))
+		nameLength -= 4;
+	if (nameLength > 16)
+		nameLength = 16;
+	memset(bam + DISKNAME_OFFSET_IN_DIR_BLOCK, 0xa0, 18);
+	for (size_t i = 0; i < nameLength; ++i)
+		bam[DISKNAME_OFFSET_IN_DIR_BLOCK + i] = ascii2petscii(name[i]);
+	for (unsigned i = 0; i < 2; ++i)
+		bam[DISKID_OFFSET_IN_DIR_BLOCK + i] = ascii2petscii(ID[i]);
+
+	unsigned char* sideBam = destBuffer + (BLOCKSONDISK + DISK_SECTOR_OFFSET_FIRST_DIRECTORY_SECTOR) * SECTOR_LENGTH;
+	for (unsigned track = 0; track < 35; ++track)
+	{
+		unsigned count = track == 17 ? 0 : SectorsPerTrackD64(track);
+		bam[0xdd + track] = count;
+		unsigned bitmap = (1u << count) - 1;
+		for (unsigned byte = 0; byte < 3; ++byte)
+			sideBam[track * 3 + byte] = (bitmap >> (byte * 8)) & 0xff;
+	}
+	return imageSize;
 }
 
 static const unsigned char emptyD81[] = {

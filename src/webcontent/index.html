@@ -66,6 +66,7 @@
 				<td>
 					<h1 style="text-align:left">Pi1541 WebUI</h1>
 					<p style="text-align:left">by pottendo</p>
+					<p style="text-align:left"><a href="credits.html">Credits</a></p>
 					<h3 style="text-align:left">Upload/Manage SDCard</h3>
 				</td>
 				<td>
@@ -224,10 +225,12 @@
 		</script>
 		<script>
 			function newD64() {
-				let dname = prompt("Diskimage Name, choose format by extension\\n.d64 (default), .g64 or d81");
+				let dname = prompt("Diskimage Name, choose format by extension\\n.d64 (default), .g64, .d71 or .d81");
 				if (dname != null) {
+					dname = dname.trim();
 					if (!dname.endsWith(".d64") && !dname.endsWith(".D64") &&
 						!dname.endsWith(".g64") && !dname.endsWith(".G64") &&
+						!dname.endsWith(".d71") && !dname.endsWith(".D71") &&
 						!dname.endsWith(".d81") && !dname.endsWith(".D81"))
 						ext = ".d64";
 					else

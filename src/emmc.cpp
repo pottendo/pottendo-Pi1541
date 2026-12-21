@@ -456,12 +456,12 @@ bool CEMMCDevice::Initialize(void)
 #ifdef EMMC_DEBUG2
 	u32 vendor = ver >> 24;
 	u32 slot_status = ver & 0xff;
-	DEBUG_LOG("Vendor %x, SD version %x, slot status %x", vendor, sdversion, slot_status);
+	DEBUG_LOG("%s: Vendor %x, SD version %x, slot status %x", __FUNCTION__, vendor, sdversion, slot_status);
 #endif
 	m_hci_ver = sdversion;
 	if (m_hci_ver < 2)
 	{
-		DEBUG_LOG("Only SDHCI versions >= 3.0 are supported\r\n");
+		DEBUG_LOG("%s: Only SDHCI versions >= 3.0 are supported\r\n", __FUNCTION__);
 		return false;
 	}
 
@@ -653,14 +653,14 @@ u32 CEMMCDevice::GetClockDivider(u32 base_clock, u32 target_rate)
 			denominator = divisor * 2;
 		}
 		int actual_clock = base_clock / denominator;
-		DEBUG_LOG("base_clock: %d, target_rate: %d, divisor: %08x, actual_clock: %d, ret: %08x", base_clock, target_rate, divisor, actual_clock, ret);
+		DEBUG_LOG("%s: base_clock: %d, target_rate: %d, divisor: %08x, actual_clock: %d, ret: %08x", __FUNCTION__, base_clock, target_rate, divisor, actual_clock, ret);
 #endif
 
 		return ret;
 	}
 	else
 	{
-		DEBUG_LOG("Unsupported host version\r\n");
+		DEBUG_LOG("%s: Unsupported host version\r\n", __FUNCTION__);
 
 		return SD_GET_CLOCK_DIVIDER_FAIL;
 	}
@@ -673,7 +673,7 @@ int CEMMCDevice::SwitchClockRate(u32 base_clock, u32 target_rate)
 	u32 divider = GetClockDivider(base_clock, target_rate);
 	if (divider == SD_GET_CLOCK_DIVIDER_FAIL)
 	{
-		DEBUG_LOG("Couldn't get a valid divider for target rate %d Hz\r\n", target_rate);
+		DEBUG_LOG("%s: Couldn't get a valid divider for target rate %d Hz\r\n", __FUNCTION__, target_rate);
 
 		return -1;
 	}
@@ -702,7 +702,7 @@ int CEMMCDevice::SwitchClockRate(u32 base_clock, u32 target_rate)
 	delay_us(2000);
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Successfully set clock rate to %d Hz\r\n", target_rate);
+	DEBUG_LOG("%s: Successfully set clock rate to %d Hz\r\n", __FUNCTION__, target_rate);
 #endif
 
 	return 0;
@@ -716,7 +716,7 @@ int CEMMCDevice::ResetCmd(void)
 
 	if (TimeoutWait(EMMC_CONTROL1, SD_RESET_CMD, 0, 1000000) < 0)
 	{
-		DEBUG_LOG("CMD line did not reset properly\r\n");
+		DEBUG_LOG("%s: CMD line did not reset properly\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -731,7 +731,7 @@ int CEMMCDevice::ResetDat(void)
 
 	if (TimeoutWait(EMMC_CONTROL1, SD_RESET_DAT, 0, 1000000) < 0)
 	{
-		DEBUG_LOG("DAT line did not reset properly\r\n");
+		DEBUG_LOG("%s: DAT line did not reset properly\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -775,7 +775,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 	// For now, block size = 512 bytes, block count = 1,
 	if (m_blocks_to_transfer > 0xffff)
 	{
-		DEBUG_LOG("blocks_to_transfer too great(%d)\r\n", m_blocks_to_transfer);
+		DEBUG_LOG("%s: blocks_to_transfer too great(%d)\r\n", __FUNCTION__, m_blocks_to_transfer);
 		m_last_cmd_success = 0;
 		return;
 	}
@@ -801,7 +801,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 	if ((irpts & 0xffff0001) != 1)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("Error occured whilst waiting for command complete interrupt\r\n");
+		DEBUG_LOG("%s: Error occured whilst waiting for command complete interrupt\r\n", __FUNCTION__);
 #endif
 		m_last_error = irpts & 0xffff0000;
 		m_last_interrupt = irpts;
@@ -845,7 +845,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 #ifdef EMMC_DEBUG2
 		if (m_blocks_to_transfer > 1)
 		{
-			DEBUG_LOG("Multi block transfer\r\n");
+			DEBUG_LOG("%s: Multi block transfer\r\n", __FUNCTION__);
 		}
 #endif
 		TimeoutWait(EMMC_INTERRUPT, wr_irpt | 0x8000, 1, timeout);
@@ -855,7 +855,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 		if ((irpts &(0xffff0000 | wr_irpt)) != wr_irpt)
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("Error occured whilst waiting for data ready interrupt\r\n");
+			DEBUG_LOG("%s: Error occured whilst waiting for data ready interrupt\r\n", __FUNCTION__);
 #endif
 			m_last_error = irpts & 0xffff0000;
 			m_last_interrupt = irpts;
@@ -887,7 +887,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 		}
 
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("Block transfer complete\r\n");
+		DEBUG_LOG("%s: Block transfer complete\r\n", __FUNCTION__);
 #endif
 	}
 
@@ -914,7 +914,7 @@ void CEMMCDevice::IssueCommandInt(u32 cmd_reg, u32 argument, int timeout)
 			    &&((irpts & 0xffff0002) != 0x100002))
 			{
 #ifdef EMMC_DEBUG
-				DEBUG_LOG("Error occured whilst waiting for transfer complete interrupt\r\n");
+				DEBUG_LOG("%s: Error occured whilst waiting for transfer complete interrupt\r\n", __FUNCTION__);
 #endif
 				m_last_error = irpts & 0xffff0000;
 				m_last_interrupt = irpts;
@@ -937,8 +937,8 @@ void CEMMCDevice::HandleCardInterrupt(void)
 #ifdef EMMC_DEBUG2
 	u32 status = read32(EMMC_STATUS);
 
-	DEBUG_LOG("Card interrupt\r\n");
-	DEBUG_LOG("controller status: %08x\r\n", status);
+	DEBUG_LOG("%s: Card interrupt\r\n", __FUNCTION__);
+	DEBUG_LOG("%s: controller status: %08x\r\n", __FUNCTION__, status);
 #endif
 
 	// Get the card status
@@ -948,20 +948,20 @@ void CEMMCDevice::HandleCardInterrupt(void)
 		if (FAIL)
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("Unable to get card status\r\n");
+			DEBUG_LOG("%s: Unable to get card status\r\n", __FUNCTION__);
 #endif
 		}
 		else
 		{
 #ifdef EMMC_DEBUG2
-			DEBUG_LOG("card status: %08x\r\n", m_last_r0);
+			DEBUG_LOG("%s: card status: %08x\r\n", __FUNCTION__, m_last_r0);
 #endif
 		}
 	}
 	else
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("no card currently selected\r\n");
+		DEBUG_LOG("%s: no card currently selected\r\n", __FUNCTION__);
 #endif
 	}
 }
@@ -974,7 +974,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_COMMAND_COMPLETE)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious command complete interrupt\r\n");
+		DEBUG_LOG("%s: spurious command complete interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_COMMAND_COMPLETE;
 	}
@@ -982,7 +982,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_TRANSFER_COMPLETE)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious transfer complete interrupt\r\n");
+		DEBUG_LOG("%s: spurious transfer complete interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_TRANSFER_COMPLETE;
 	}
@@ -990,7 +990,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_BLOCK_GAP_EVENT)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious block gap event interrupt\r\n");
+		DEBUG_LOG("%s: spurious block gap event interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_BLOCK_GAP_EVENT;
 	}
@@ -998,7 +998,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_DMA_INTERRUPT)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious DMA interrupt\r\n");
+		DEBUG_LOG("%s: spurious DMA interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_DMA_INTERRUPT;
 	}
@@ -1006,7 +1006,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_BUFFER_WRITE_READY)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious buffer write ready interrupt\r\n");
+		DEBUG_LOG("%s: spurious buffer write ready interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_BUFFER_WRITE_READY;
 		ResetDat();
@@ -1015,7 +1015,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_BUFFER_READ_READY)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious buffer read ready interrupt\r\n");
+		DEBUG_LOG("%s: spurious buffer read ready interrupt\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_BUFFER_READ_READY;
 		ResetDat();
@@ -1024,7 +1024,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_CARD_INSERTION)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("card insertion detected\r\n");
+		DEBUG_LOG("%s: card insertion detected\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_CARD_INSERTION;
 	}
@@ -1032,7 +1032,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_CARD_REMOVAL)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("card removal detected\r\n");
+		DEBUG_LOG("%s: card removal detected\r\n", __FUNCTION__);
 #endif
 		reset_mask |= SD_CARD_REMOVAL;
 		m_card_removal = 1;
@@ -1041,7 +1041,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & SD_CARD_INTERRUPT)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("card interrupt detected\r\n");
+		DEBUG_LOG("%s: card interrupt detected\r\n", __FUNCTION__);
 #endif
 		HandleCardInterrupt();
 		reset_mask |= SD_CARD_INTERRUPT;
@@ -1050,7 +1050,7 @@ void CEMMCDevice::HandleInterrupts(void)
 	if (irpts & 0x8000)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("spurious error interrupt: %08x\r\n", irpts);
+		DEBUG_LOG("%s: spurious error interrupt: %08x\r\n", __FUNCTION__, irpts);
 #endif
 		reset_mask |= 0xffff0000;
 	}
@@ -1075,12 +1075,12 @@ bool CEMMCDevice::IssueCommand(u32 command, u32 argument, int timeout)
 	{
 		command &= 0xff;
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("Issuing command ACMD%d\r\n", command);
+		DEBUG_LOG("%s: Issuing command ACMD%d\r\n", __FUNCTION__, command);
 #endif
 
 		if (sd_acommands[command] == SD_CMD_RESERVED(0))
 		{
-			DEBUG_LOG("Invalid command ACMD%d\r\n", command);
+			DEBUG_LOG("%s: Invalid command ACMD%d\r\n", __FUNCTION__, command);
 			m_last_cmd_success = 0;
 
 			return false;
@@ -1102,12 +1102,12 @@ bool CEMMCDevice::IssueCommand(u32 command, u32 argument, int timeout)
 	else
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("Issuing command CMD%d\r\n", command);
+		DEBUG_LOG("%s: Issuing command CMD%d\r\n", __FUNCTION__, command);
 #endif
 
 		if (sd_commands[command] == SD_CMD_RESERVED(0))
 		{
-			DEBUG_LOG("Invalid command CMD%d\r\n", command);
+			DEBUG_LOG("%s: Invalid command CMD%d\r\n", __FUNCTION__, command);
 			m_last_cmd_success = 0;
 
 			return false;
@@ -1120,11 +1120,11 @@ bool CEMMCDevice::IssueCommand(u32 command, u32 argument, int timeout)
 #ifdef EMMC_DEBUG2
 	if (FAIL)
 	{
-		DEBUG_LOG("Error issuing %s%u(intr %08x)\r\n", m_last_cmd & IS_APP_CMD ? "ACMD" : "CMD\r\n", m_last_cmd & 0xff, m_last_interrupt);
+		DEBUG_LOG("%s: Error issuing %s%u(intr %08x)\r\n", __FUNCTION__, m_last_cmd & IS_APP_CMD ? "ACMD" : "CMD\r\n", m_last_cmd & 0xff, m_last_interrupt);
 
 		if (m_last_error == 0)
 		{
-			DEBUG_LOG("TIMEOUT\r\n");
+			DEBUG_LOG("%s: TIMEOUT\r\n", __FUNCTION__);
 		}
 		else
 		{
@@ -1139,7 +1139,7 @@ bool CEMMCDevice::IssueCommand(u32 command, u32 argument, int timeout)
 	}
 	else
 	{
-		DEBUG_LOG("command completed successfully\r\n");
+		DEBUG_LOG("%s: command completed successfully\r\n", __FUNCTION__);
 	}
 #endif
 
@@ -1149,7 +1149,7 @@ bool CEMMCDevice::IssueCommand(u32 command, u32 argument, int timeout)
 int CEMMCDevice::CardReset(void)
 {
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Resetting controller\r\n");
+	DEBUG_LOG("%s: Resetting controller\r\n", __FUNCTION__);
 #endif
 
 	u32 control1 = read32(EMMC_CONTROL1);
@@ -1160,29 +1160,29 @@ int CEMMCDevice::CardReset(void)
 	write32(EMMC_CONTROL1, control1);
 	if (TimeoutWait(EMMC_CONTROL1, 7 << 24, 0, 1000000) < 0)
 	{
-		DEBUG_LOG("Controller did not reset properly\r\n");
+		DEBUG_LOG("%s: Controller did not reset properly\r\n", __FUNCTION__);
 
 		return -1;
 	}
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("control0: %08x, control1: %08x, control2: %08x\r\n", 
+	DEBUG_LOG("%s: control0: %08x, control1: %08x, control2: %08x\r\n", __FUNCTION__,
 				read32(EMMC_CONTROL0), read32(EMMC_CONTROL1), read32(EMMC_CONTROL2));
 #endif
 
 	// Check for a valid card
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("checking for an inserted card\r\n");
+	DEBUG_LOG("%s: checking for an inserted card\r\n", __FUNCTION__);
 #endif
 	TimeoutWait(EMMC_STATUS, 1 << 16, 1, 500000);
 	u32 status_reg = read32(EMMC_STATUS);
 	if ((status_reg &(1 << 16)) == 0)
 	{
-		DEBUG_LOG("no card inserted\r\n");
+		DEBUG_LOG("%s: no card inserted\r\n", __FUNCTION__);
 
 		return -1;
 	}
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("status: %08x\r\n", status_reg);
+	DEBUG_LOG("%s: status: %08x\r\n", __FUNCTION__, status_reg);
 #endif
 
 	// Clear control2
@@ -1192,13 +1192,13 @@ int CEMMCDevice::CardReset(void)
 	u32 base_clock = get_clock_rate(CLOCK_ID_EMMC);
 	if (base_clock == 0)
 	{
-		DEBUG_LOG("assuming clock rate to be 100MHz\r\n");
+		DEBUG_LOG("%s: assuming clock rate to be 100MHz\r\n", __FUNCTION__);
 		base_clock = 100000000;
 	}
 
 	// Set clock rate to something slow
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("setting clock rate\r\n");
+	DEBUG_LOG("%s: setting clock rate\r\n", __FUNCTION__);
 #endif
 	control1 = read32(EMMC_CONTROL1);
 	control1 |= 1;			// enable clock
@@ -1207,7 +1207,7 @@ int CEMMCDevice::CardReset(void)
 	u32 f_id = GetClockDivider(base_clock, SD_CLOCK_ID);
 	if (f_id == SD_GET_CLOCK_DIVIDER_FAIL)
 	{
-		DEBUG_LOG("unable to get a valid clock divider for ID frequency\r\n");
+		DEBUG_LOG("%s: unable to get a valid clock divider for ID frequency\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -1221,18 +1221,18 @@ int CEMMCDevice::CardReset(void)
 
 	if (TimeoutWait(EMMC_CONTROL1, 2, 1, 1000000) < 0)
 	{
-		DEBUG_LOG("Clock did not stabilise within 1 second\r\n");
+		DEBUG_LOG("%s: Clock did not stabilise within 1 second\r\n", __FUNCTION__);
 
 		return -1;
 	}
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("control0: %08x, control1: %08x\r\n", 
+	DEBUG_LOG("%s: control0: %08x, control1: %08x\r\n", __FUNCTION__,
 				read32(EMMC_CONTROL0), read32(EMMC_CONTROL1));
 #endif
 
 	// Enable the SD clock
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("enabling SD clock\r\n");
+	DEBUG_LOG("%s: enabling SD clock\r\n", __FUNCTION__);
 #endif
 	delay_us(2000);
 	control1 = read32(EMMC_CONTROL1);
@@ -1288,7 +1288,7 @@ int CEMMCDevice::CardReset(void)
 	// Send CMD0 to the card(reset to idle state)
 	if (!IssueCommand(GO_IDLE_STATE, 0))
 	{
-		DEBUG_LOG("no CMD0 response\r\n");
+		DEBUG_LOG("%s: no CMD0 response\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -1297,7 +1297,7 @@ int CEMMCDevice::CardReset(void)
 	// Voltage supplied = 0x1 = 2.7-3.6V(standard)
 	// Check pattern = 10101010b(as per PLSS 4.3.13) = 0xAA
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Note a timeout error on the following command(CMD8) is normal and expected if the SD card version is less than 2.0\r\n");
+	DEBUG_LOG("%s: Note a timeout error on the following command(CMD8) is normal and expected if the SD card version is less than 2.0\r\n", __FUNCTION__);
 #endif
 	IssueCommand(SEND_IF_COND, 0x1aa);
 	int v2_later = 0;
@@ -1316,7 +1316,7 @@ int CEMMCDevice::CardReset(void)
 	}
 	else if (FAIL)
 	{
-		DEBUG_LOG("failure sending CMD8(%08x)\r\n", m_last_interrupt);
+		DEBUG_LOG("%s: failure sending CMD8(%08x)\r\n", __FUNCTION__, m_last_interrupt);
 
 		return -1;
 	}
@@ -1324,9 +1324,9 @@ int CEMMCDevice::CardReset(void)
 	{
 		if ((m_last_r0 & 0xfff) != 0x1aa)
 		{
-			DEBUG_LOG("unusable card\r\n");
+			DEBUG_LOG("%s: unusable card\r\n", __FUNCTION__);
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("CMD8 response %08x\r\n", m_last_r0);
+			DEBUG_LOG("%s: CMD8 response %08x\r\n", __FUNCTION__, m_last_r0);
 #endif
 
 			return -1;
@@ -1340,7 +1340,7 @@ int CEMMCDevice::CardReset(void)
 	// Here we are supposed to check the response to CMD5(HCSS 3.6)
 	// It only returns if the card is a SDIO card
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Note that a timeout error on the following command(CMD5) is normal and expected if the card is not a SDIO card.\r\n");
+	DEBUG_LOG("%s: Note that a timeout error on the following command(CMD5) is normal and expected if the card is not a SDIO card.\r\n", __FUNCTION__);
 #endif
 	IssueCommand(IO_SET_OP_COND, 0, 10000);
 	if (!TIMEOUT)
@@ -1356,9 +1356,9 @@ int CEMMCDevice::CardReset(void)
 		}
 		else
 		{
-			DEBUG_LOG("SDIO card detected - not currently supported\r\n");
+			DEBUG_LOG("%s: SDIO card detected - not currently supported\r\n", __FUNCTION__);
 #ifdef EMMC_DEBUG2
-			DEBUG_LOG("CMD5 returned %08x\r\n", m_last_r0);
+			DEBUG_LOG("%s: CMD5 returned %08x\r\n", __FUNCTION__, m_last_r0);
 #endif
 
 			return -1;
@@ -1367,15 +1367,15 @@ int CEMMCDevice::CardReset(void)
 
 	// Call an inquiry ACMD41(voltage window = 0) to get the OCR
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("sending inquiry ACMD41\r\n");
+	DEBUG_LOG("%s: sending inquiry ACMD41\r\n", __FUNCTION__);
 #endif
 	if (!IssueCommand(ACMD(41), 0))
 	{
-		DEBUG_LOG("Inquiry ACMD41 failed\r\n");
+		DEBUG_LOG("%s: Inquiry ACMD41 failed\r\n", __FUNCTION__);
 		return -1;
 	}
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("inquiry ACMD41 returned %08x\r\n", m_last_r0);
+	DEBUG_LOG("%s: inquiry ACMD41 returned %08x\r\n", __FUNCTION__, m_last_r0);
 #endif
 
 	// Call initialization ACMD41
@@ -1403,7 +1403,7 @@ int CEMMCDevice::CardReset(void)
 
 		if (!IssueCommand(ACMD(41), 0x00ff8000 | v2_flags))
 		{
-			DEBUG_LOG("Error issuing ACMD41\r\n");
+			DEBUG_LOG("%s: Error issuing ACMD41\r\n", __FUNCTION__);
 
 			return -1;
 		}
@@ -1426,14 +1426,14 @@ int CEMMCDevice::CardReset(void)
 		{
 			// Card is still busy
 #ifdef EMMC_DEBUG2
-			DEBUG_LOG("Card is busy, retrying\r\n");
+			DEBUG_LOG("%s: Card is busy, retrying\r\n", __FUNCTION__);
 #endif
 			delay_us(500000);
 		}
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("card identified: OCR: %04x, 1.8v support: %d, SDHC support: %d\r\n", m_card_ocr, m_card_supports_18v, m_card_supports_sdhc);
+	DEBUG_LOG("%s: card identified: OCR: %04x, 1.8v support: %d, SDHC support: %d\r\n", __FUNCTION__, m_card_ocr, m_card_supports_18v, m_card_supports_sdhc);
 #endif
 
 	// At this point, we know the card is definitely an SD card, so will definitely
@@ -1447,7 +1447,7 @@ int CEMMCDevice::CardReset(void)
 	if (m_card_supports_18v)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("switching to 1.8V mode\r\n");
+		DEBUG_LOG("%s: switching to 1.8V mode\r\n", __FUNCTION__);
 #endif
 		// As per HCSS 3.6.1
 
@@ -1455,7 +1455,7 @@ int CEMMCDevice::CardReset(void)
 		if (!IssueCommand(VOLTAGE_SWITCH, 0))
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("error issuing VOLTAGE_SWITCH\r\n");
+			DEBUG_LOG("%s: error issuing VOLTAGE_SWITCH\r\n", __FUNCTION__);
 #endif
 			m_failed_voltage_switch = 1;
 			PowerOff();
@@ -1474,7 +1474,7 @@ int CEMMCDevice::CardReset(void)
 		if (dat30 != 0)
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("DAT[3:0] did not settle to 0\r\n");
+			DEBUG_LOG("%s: DAT[3:0] did not settle to 0\r\n", __FUNCTION__);
 #endif
 			m_failed_voltage_switch = 1;
 			PowerOff();
@@ -1495,7 +1495,7 @@ int CEMMCDevice::CardReset(void)
 		if (((control0 >> 8) & 1) == 0)
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("controller did not keep 1.8V signal enable high\r\n");
+			DEBUG_LOG("%s: controller did not keep 1.8V signal enable high\r\n", __FUNCTION__);
 #endif
 			m_failed_voltage_switch = 1;
 			PowerOff();
@@ -1516,7 +1516,7 @@ int CEMMCDevice::CardReset(void)
 		if (dat30 != 0xf)
 		{
 #ifdef EMMC_DEBUG
-			DEBUG_LOG("DAT[3:0] did not settle to 1111b(%01x)\r\n", dat30);
+			DEBUG_LOG("%s: DAT[3:0] did not settle to 1111b(%01x)\r\n", __FUNCTION__, dat30);
 #endif
 			m_failed_voltage_switch = 1;
 			PowerOff();
@@ -1525,14 +1525,14 @@ int CEMMCDevice::CardReset(void)
 		}
 
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("voltage switch complete\r\n");
+		DEBUG_LOG("%s: voltage switch complete\r\n", __FUNCTION__);
 #endif
 	}
 
 	// Send CMD2 to get the cards CID
 	if (!IssueCommand(ALL_SEND_CID, 0))
 	{
-		DEBUG_LOG("error sending ALL_SEND_CID\r\n");
+		DEBUG_LOG("%s: error sending ALL_SEND_CID\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -1541,21 +1541,21 @@ int CEMMCDevice::CardReset(void)
 	m_device_id[2] = m_last_r2;
 	m_device_id[3] = m_last_r3;
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Card CID: %08x%08x%08x%08x",
+	DEBUG_LOG("%s: Card CID: %08x%08x%08x%08x", __FUNCTION__,
 				m_device_id[3], m_device_id[2], m_device_id[1], m_device_id[0]);
 #endif
 
 	// Send CMD3 to enter the data state
 	if (!IssueCommand(SEND_RELATIVE_ADDR, 0))
 	{
-		DEBUG_LOG("error sending SEND_RELATIVE_ADDR\r\n");
+		DEBUG_LOG("%s: error sending SEND_RELATIVE_ADDR\r\n", __FUNCTION__);
 
 		return -1;
 	}
 
 	u32 cmd3_resp = m_last_r0;
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("CMD3 response: %08x\r\n", cmd3_resp);
+	DEBUG_LOG("%s: CMD3 response: %08x\r\n", __FUNCTION__, cmd3_resp);
 #endif
 
 	m_card_rca =(cmd3_resp >> 16) & 0xffff;
@@ -1567,40 +1567,40 @@ int CEMMCDevice::CardReset(void)
 
 	if (crc_error)
 	{
-		DEBUG_LOG("CRC error\r\n");
+		DEBUG_LOG("%s: CRC error\r\n", __FUNCTION__);
 
 		return -1;
 	}
 
 	if (illegal_cmd)
 	{
-		DEBUG_LOG("illegal command\r\n");
+		DEBUG_LOG("%s: illegal command\r\n", __FUNCTION__);
 
 		return -1;
 	}
 
 	if (error)
 	{
-		DEBUG_LOG("generic error\r\n");
+		DEBUG_LOG("%s: generic error\r\n", __FUNCTION__);
 
 		return -1;
 	}
 
 	if (!ready)
 	{
-		DEBUG_LOG("not ready for data\r\n");
+		DEBUG_LOG("%s: not ready for data\r\n", __FUNCTION__);
 
 		return -1;
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("RCA: %04x\r\n", m_card_rca);
+	DEBUG_LOG("%s: RCA: %04x\r\n", __FUNCTION__, m_card_rca);
 #endif
 
 	// Now select the card(toggles it to transfer state)
 	if (!IssueCommand(SELECT_CARD, m_card_rca << 16))
 	{
-		DEBUG_LOG("error sending CMD7\r\n");
+		DEBUG_LOG("%s: error sending CMD7\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -1610,7 +1610,7 @@ int CEMMCDevice::CardReset(void)
 
 	if ((status != 3) &&(status != 4))
 	{
-		DEBUG_LOG("Invalid status(%d)\r\n", status);
+		DEBUG_LOG("%s: Invalid status(%d)\r\n", __FUNCTION__, status);
 
 		return -1;
 	}
@@ -1620,7 +1620,7 @@ int CEMMCDevice::CardReset(void)
 	{
 		if (!IssueCommand(SET_BLOCKLEN, SD_BLOCK_SIZE))
 		{
-			DEBUG_LOG("Error sending SET_BLOCKLEN\r\n");
+			DEBUG_LOG("%s: Error sending SET_BLOCKLEN\r\n", __FUNCTION__);
 
 			return -1;
 		}
@@ -1638,7 +1638,7 @@ int CEMMCDevice::CardReset(void)
 	m_block_size = SD_BLOCK_SIZE;
 	if (FAIL)
 	{
-		DEBUG_LOG("Error sending SEND_SCR\r\n");
+		DEBUG_LOG("%s: Error sending SEND_SCR\r\n", __FUNCTION__);
 
 		return -1;
 	}
@@ -1678,9 +1678,9 @@ int CEMMCDevice::CardReset(void)
 		}
 	}
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("SCR[0]: %08x, SCR[1]: %08x\r\n", m_SCR.scr[0], m_SCR.scr[1]);;
-	DEBUG_LOG("SCR: %08x%08x\r\n", __builtin_bswap32(m_SCR.scr[0]), __builtin_bswap32(m_SCR.scr[1]));
-	DEBUG_LOG("SCR: version %s, bus_widths %01x\r\n", sd_versions[m_SCR.sd_version], m_SCR.sd_bus_widths);
+	DEBUG_LOG("%s: SCR[0]: %08x, SCR[1]: %08x\r\n", __FUNCTION__, m_SCR.scr[0], m_SCR.scr[1]);;
+	DEBUG_LOG("%s: SCR: %08x%08x\r\n", __FUNCTION__, __builtin_bswap32(m_SCR.scr[0]), __builtin_bswap32(m_SCR.scr[1]));
+	DEBUG_LOG("%s: SCR: version %s, bus_widths %01x\r\n", __FUNCTION__, sd_versions[m_SCR.sd_version], m_SCR.sd_bus_widths);
 #endif
 
 	if (m_SCR.sd_bus_widths & 4)
@@ -1689,7 +1689,7 @@ int CEMMCDevice::CardReset(void)
 		// See HCSS 3.4 for the algorithm
 #ifdef SD_4BIT_DATA
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("Switching to 4-bit data mode\r\n");
+		DEBUG_LOG("%s: Switching to 4-bit data mode\r\n", __FUNCTION__);
 #endif
 
 		// Disable card interrupt in host
@@ -1700,7 +1700,7 @@ int CEMMCDevice::CardReset(void)
 		// Send ACMD6 to change the card's bit mode
 		if (!IssueCommand(SET_BUS_WIDTH, 2))
 		{
-			DEBUG_LOG("Switch to 4-bit data mode failed\r\n");
+			DEBUG_LOG("%s: Switch to 4-bit data mode failed\r\n", __FUNCTION__);
 		}
 		else
 		{
@@ -1713,15 +1713,15 @@ int CEMMCDevice::CardReset(void)
 			write32(EMMC_IRPT_MASK, old_irpt_mask);
 
 #ifdef EMMC_DEBUG2
-			DEBUG_LOG("switch to 4-bit complete\r\n");
+			DEBUG_LOG("%s: switch to 4-bit complete\r\n", __FUNCTION__);
 #endif
 		}
 #endif
 	}
 
-	DEBUG_LOG("Found a valid version %s SD card\r\n", sd_versions[m_SCR.sd_version]);
+	DEBUG_LOG("%s: Found a valid version %s SD card\r\n", __FUNCTION__, sd_versions[m_SCR.sd_version]);
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("setup successful(status %d)\r\n", status);
+	DEBUG_LOG("%s: setup successful(status %d)\r\n", __FUNCTION__, status);
 #endif
 
 	// Reset interrupt register
@@ -1743,12 +1743,12 @@ int CEMMCDevice::EnsureDataMode(void)
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("EnsureDataMode() obtaining status register for card_rca %08x: \r\n", m_card_rca);
+	DEBUG_LOG("%s: EnsureDataMode() obtaining status register for card_rca %08x: \r\n", __FUNCTION__, m_card_rca);
 #endif
 
 	if (!IssueCommand(SEND_STATUS, m_card_rca << 16))
 	{
-		DEBUG_LOG("EnsureDataMode() error sending CMD13\r\n");
+		DEBUG_LOG("%s: EnsureDataMode() error sending CMD13\r\n", __FUNCTION__);
 		m_card_rca = 0;
 
 		return -1;
@@ -1757,14 +1757,14 @@ int CEMMCDevice::EnsureDataMode(void)
 	u32 status = m_last_r0;
 	u32 cur_state =(status >> 9) & 0xf;
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("status %d\r\n", cur_state);
+	DEBUG_LOG("%s: status %d\r\n", __FUNCTION__, cur_state);
 #endif
 	if (cur_state == 3)
 	{
 		// Currently in the stand-by state - select it
 		if (!IssueCommand(SELECT_CARD, m_card_rca << 16))
 		{
-			DEBUG_LOG("EnsureDataMode() no response from CMD17\r\n");
+			DEBUG_LOG("%s: EnsureDataMode() no response from CMD17\r\n", __FUNCTION__);
 			m_card_rca = 0;
 
 			return -1;
@@ -1775,7 +1775,7 @@ int CEMMCDevice::EnsureDataMode(void)
 		// In the data transfer state - cancel the transmission
 		if (!IssueCommand(STOP_TRANSMISSION, 0))
 		{
-			DEBUG_LOG("EnsureDataMode() no response from CMD12\r\n");
+			DEBUG_LOG("%s: EnsureDataMode() no response from CMD12\r\n", __FUNCTION__);
 			m_card_rca = 0;
 
 			return -1;
@@ -1798,11 +1798,11 @@ int CEMMCDevice::EnsureDataMode(void)
 	if (cur_state != 4)
 	{
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("EnsureDataMode() rechecking status: \r\n");
+		DEBUG_LOG("%s: EnsureDataMode() rechecking status: \r\n", __FUNCTION__);
 #endif
 		if (!IssueCommand(SEND_STATUS, m_card_rca << 16))
 		{
-			DEBUG_LOG("EnsureDataMode() no response from CMD13\r\n");
+			DEBUG_LOG("%s: EnsureDataMode() no response from CMD13\r\n", __FUNCTION__);
 			m_card_rca = 0;
 
 			return -1;
@@ -1810,12 +1810,12 @@ int CEMMCDevice::EnsureDataMode(void)
 		status = m_last_r0;
 		cur_state =(status >> 9) & 0xf;
 #ifdef EMMC_DEBUG2
-		DEBUG_LOG("status %d\r\n", cur_state);
+		DEBUG_LOG("%s: status %d\r\n", __FUNCTION__, cur_state);
 #endif
 
 		if (cur_state != 4)
 		{
-			DEBUG_LOG("unable to initialise SD card to data mode(state %d)\r\n", cur_state);
+			DEBUG_LOG("%s: unable to initialise SD card to data mode(state %d)\r\n", __FUNCTION__, cur_state);
 			m_card_rca = 0;
 
 			return -1;
@@ -1836,7 +1836,7 @@ int CEMMCDevice::DoDataCommand(int is_write, u8 *buf, size_t buf_size, u32 block
 	// This is as per HCSS 3.7.2.1
 	if (buf_size < m_block_size)
 	{
-		DEBUG_LOG("DoDataCommand() called with buffer size(%d) less than block size(%d)\r\n", buf_size, m_block_size);
+		DEBUG_LOG("%s: DoDataCommand() called with buffer size(%d) less than block size(%d)\r\n", __FUNCTION__, buf_size, m_block_size);
 
 		return -1;
 	}
@@ -1844,7 +1844,7 @@ int CEMMCDevice::DoDataCommand(int is_write, u8 *buf, size_t buf_size, u32 block
 	m_blocks_to_transfer = buf_size / m_block_size;
 	if (buf_size % m_block_size)
 	{
-		DEBUG_LOG("DoDataCommand() called with buffer size(%d) not an exact multiple of block size(%d)\r\n", buf_size, m_block_size);
+		DEBUG_LOG("%s: DoDataCommand() called with buffer size(%d) not an exact multiple of block size(%d)\r\n", __FUNCTION__, buf_size, m_block_size);
 
 		return -1;
 	}
@@ -1885,16 +1885,16 @@ int CEMMCDevice::DoDataCommand(int is_write, u8 *buf, size_t buf_size, u32 block
 		}
 		else
 		{
-			DEBUG_LOG("error sending CMD%d\r\n", command);
-			DEBUG_LOG("error = %08x\r\n", m_last_error);
+			DEBUG_LOG("%s: error sending CMD%d\r\n", __FUNCTION__, command);
+			DEBUG_LOG("%s: error = %08x\r\n", __FUNCTION__, m_last_error);
 
 			if (++retry_count < max_retries)
 			{
-				DEBUG_LOG("Retrying\r\n");
+				DEBUG_LOG("%s: Retrying\r\n", __FUNCTION__);
 			}
 			else
 			{
-				DEBUG_LOG("Giving up\r\n");
+				DEBUG_LOG("%s: Giving up\r\n", __FUNCTION__);
 			}
 		}
 	}
@@ -1920,7 +1920,7 @@ int CEMMCDevice::DoRead(u8 *buf, size_t buf_size, u32 block_no)
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Reading from block %u %08x\r\n", block_no,(unsigned)buf);
+	DEBUG_LOG("%s: Reading from block %u %08x\r\n", __FUNCTION__, block_no,(unsigned)buf);
 #endif
 
 	if (DoDataCommand(0, buf, buf_size, block_no) < 0)
@@ -1947,7 +1947,7 @@ int CEMMCDevice::DoRead(u8 *buf, size_t buf_size, u32 block_no)
 	//}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Data read successful\r\n");
+	DEBUG_LOG("%s: Data read successful\r\n", __FUNCTION__);
 #endif
 
 	return buf_size;
@@ -1962,7 +1962,7 @@ int CEMMCDevice::DoWrite(u8 *buf, size_t buf_size, u32 block_no)
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Writing to block %u\r\n", block_no);
+	DEBUG_LOG("%s: Writing to block %u\r\n", __FUNCTION__, block_no);
 #endif
 
 	if (DoDataCommand(1, buf, buf_size, block_no) < 0)
@@ -1971,7 +1971,7 @@ int CEMMCDevice::DoWrite(u8 *buf, size_t buf_size, u32 block_no)
 	}
 
 #ifdef EMMC_DEBUG2
-	DEBUG_LOG("Data write successful\r\n");
+	DEBUG_LOG("%s: Data write successful\r\n", __FUNCTION__);
 #endif
 
 	return buf_size;

@@ -65,11 +65,12 @@ const unsigned int NET_CORE = 2;
 const unsigned int PRINTER_CORE = 3;
 
 class Pi1541Cores : public CMultiCoreSupport {
-	u32 core2activated, core3activated;
+	u32 core1activated, core2activated, core3activated;
 	static constexpr unsigned IPI_ACTIVATE_CORE = IPI_USER;
 public:
 	Pi1541Cores(CMemorySystem *pMemorySystem) 
 	: CMultiCoreSupport(pMemorySystem) 
+	, core1activated(1)
 	, core2activated(0)
 	, core3activated(0)
 	{}

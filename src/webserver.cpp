@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <list>
 #include "FileBrowser.h"
+#include "ImagePreview.h"
 #include "Petscii.h"
 #include "iec_commands.h"
 #include "logger.h"
@@ -87,6 +88,16 @@ static const char s_status[] =
 #include "webcontent/status.h"
 };
 
+static const char s_credits[] =
+{
+#include "webcontent/credits.h"
+};
+
+static const char s_credits_content[] =
+{
+#include "webcontent/credits-content.h"
+};
+
 static const char s_logger[] =
 {
 #include "webcontent/logger.h"
@@ -117,6 +128,17 @@ static const u8 s_font[] =
 };
 
 static const char FromWebServer[] = "webserver";
+
+enum ContentStyle {
+	STYLE_C64,
+	STYLE_C128,
+	STYLE_CPM
+};
+static const char *s_ContentStyle[] = {
+	{ "background-color: #2844c4; color: #9fade9;"},
+	{ "background-color: #444444; color: #9ad284;"},
+	{ "background-color: #000000; color: #FFA800;"},
+};
 
 // needed to ensure that certain memory locations are allocated on the heap
 // Pi4 in combination with USB sticks needs that, as read() into BSS allocated buffers causes an assertion in the circle code
@@ -502,6 +524,8 @@ static bool write_image(string fn, char *extension, const u8 *pPartData, unsigne
 	if ((strcmp(extension, "d64") == 0) ||
 		(strcmp(extension, "g64") == 0) ||
 		(strcmp(extension, "d71") == 0) ||
+		(strcmp(extension, "imd") == 0) ||
+		(strcmp(extension, "IMD") == 0) ||
 		(strcmp(extension, "d81") == 0) ||
 		(strcmp(extension, "nib") == 0) ||
 		(strcmp(extension, "nbz") == 0) ||
@@ -604,7 +628,7 @@ static bool D81DiskInfo(unsigned char *img_buf, list<string> *dir)
 	if (get_sector(img_buf, 40, 0, buffer))
 	{
 		if ((buffer[0] != 40) || (buffer[1] != 3) || (buffer[2] != 'D'))
-			DEBUG_LOG("D81 header warning: %d/%d", buffer[0], buffer[1]);
+			DEBUG_LOG("%s: D81 header warning: %d/%d", __FUNCTION__, buffer[0], buffer[1]);
 		memcpy(name, &buffer[4], 16);
 		snprintf(linebuffer, 32, "0 \"%s\" %c%c%c%c%c", name, buffer[0x16], buffer[0x17], buffer[0x18], buffer[0x19], buffer[0x1a]);
 		dir_line += std::string(linebuffer);	
@@ -829,7 +853,7 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
             double size_mib = (double)size_bytes / (1024.0 * 1024.0);
             snprintf(tbuf, 255, "%u %-16s %-10s %-5u %2.2f", 
 				partition_number, entry + 0x05, 
-			    partition_type(type), size_blocks, size_mib);
+			    partition_type(type), size_blocks * 2, size_mib);
 			dir.push_back(string(tbuf));
 #if 0
             DEBUG_LOG("%s:    start offset: 0x%08llX, "
@@ -1049,12 +1073,31 @@ static int read_dir(string name, list<string> &dir)
 	if (f_open(&fp, name.c_str(), FA_READ) != FR_OK)
 		return -1;
 	strncpy(fileinfo.fname, name.c_str(), 255);
-	UINT bytesRead;
+	fileinfo.fname[255] = '\0';
+	UINT bytesRead = 0;
 	SetACTLed(true);
 	memset(img_buf, 0xff, READBUFFER_SIZE);
-	f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
+	FRESULT readResult = f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
 	SetACTLed(false);
-	f_close(&fp);
+	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
+	bool complete = f_size(&fp) == bytesRead;
+	FRESULT closeResult = f_close(&fp);
+	if (readResult != FR_OK || closeResult != FR_OK ||
+		(!complete && (diskType == DiskImage::D71 || diskType == DiskImage::IMD)))
+	{
+		DEBUG_LOG("%s: failed to read complete image '%s'", __FUNCTION__, name.c_str());
+		return -1;
+	}
+
+	if (diskType == DiskImage::D71 || diskType == DiskImage::IMD)
+	{
+		bool ok = diskType == DiskImage::D71
+			? PreviewD71(img_buf, bytesRead, dir)
+			: PreviewIMD(img_buf, bytesRead, dir);
+		if (!ok)
+			DEBUG_LOG("%s: invalid image '%s'", __FUNCTION__, name.c_str());
+		return ok ? 1 : -1;
+	}
 
 	DiskImage* diskImage = new DiskImage();
 	if (!diskImage)
@@ -1063,7 +1106,6 @@ static int read_dir(string name, list<string> &dir)
 		return -1;
 	}
 
-	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
 	switch (diskType)
 	{
 		case DiskImage::D64:
@@ -1568,6 +1610,12 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				_m_IEC_Commands->SetNewDiskType(DiskImage::G64);
 				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
 			}
+			else if (endsWith(fullndir, ".d71") || endsWith(fullndir, ".D71"))
+			{
+				dt = "d71";
+				_m_IEC_Commands->SetNewDiskType(DiskImage::D71);
+				ret = _m_IEC_Commands->CreateNewDisk((char *)fullndir.c_str(), "42", true);
+			}
 			else if (endsWith(fullndir, ".d81") || endsWith(fullndir, ".D81"))
 			{
 				dt = "d81";
@@ -1739,12 +1787,14 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		}
 		GetTemperature(temp);
 		CString *t = Kernel.get_timer()->GetTimeString();
-		String.Format("Drive ID: <i>%d</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
-				 _m_IEC_Commands->GetDeviceId(),
+		String.Format("Drive ID: <i>%s%s</i><br />Current Diskimage: <i>%s</i><br />Printer ID: <i>%d</i>, Driver: <i>%s</i>: %s, direct print %s%s<br />Pi Temp: <i>%dC @%ldMHz</i><br />Time: <i>%s</i>",
+				 ((emulating == NONE) ? "off" : to_string(_m_IEC_Commands->GetDeviceId()).c_str()),
+				 ((emulating == EMULATING_1541 ? ", 1541 Emulator" : (emulating == EMULATING_1571 ? ", 1571 Emulator" : (emulating == EMULATING_1581 ? ", 1581 Emulator" : (emulating == EMULATING_CMDHD ? ", CMDHD Emulator" : ""))))),
 				 din,
 				 (printer ? (printer->get_deviceid()) : 0),
-				 options.GetPrDriver(),
+				 (printer ? printer->get_printer_model().c_str() : options.GetPrDriver()),
 				 (printer ? (printer->running() ? "on" : "off") : "off"),
+				 (printer ? (printer->get_dprint() ? "on" : "off") : "off"),
 				 (printer ? (printer->running() ? (string(", spooled: <i>") + to_string(printer->get_spooled()) + "b</i>").c_str() : "") : ""),
 				 temp / 1000,
 				 CPUThrottle.GetClockRate() / 1000000L,
@@ -1780,7 +1830,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			extract_field("filename=\"", pPartHeader, filename, extension);
 			if (kernelname != string(filename))
 			{
-				DEBUG_LOG("upload filename mismatch: %s != %s", kernelname.c_str(), filename);
+				DEBUG_LOG("%s: upload filename mismatch: %s != %s", __FUNCTION__, kernelname.c_str(), filename);
 				msg = string("Filename mismatch: <i>" + kernelname + "</i> != <i>" + string(filename) + "</i>, refusing to upload!");
 			}
 			else
@@ -1834,6 +1884,10 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		const u8 *pPartData;
 		unsigned nPartLength;
 		string msg = "", msg2 = "";
+		string enDr, enCMDUI;
+
+		enDr = (emulating == NONE ) ? "" : "checked";
+		enCMDUI = options.GetCMDUI() ? "checked" : "";
 		if (GetMultipartFormPart(&pPartHeader, &pPartData, &nPartLength))
 		{
 			//DEBUG_LOG("%s: options upload requested, header = '%s'", __FUNCTION__, pPartHeader);
@@ -1847,6 +1901,58 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			else
 				msg = string("Failed to write <i>") + dfn + "</i><br />";
 		}
+
+		else if (strncmp(pParams, "[TOGGLE]&", 9) == 0)
+		{
+			const char *element = pParams + 9;
+			const char *val = strchr(element, '&');
+			if (val)
+			{
+				*const_cast<char *>(val) = '\0';
+				val++;
+				DEBUG_LOG("%s: Toggle requested, element = '%s', val = '%s'", __FUNCTION__, element, val);
+				if (strncmp(element, "UI", 2) == 0)
+				{
+					if (strncmp(val, "1", 1) == 0)
+					{
+						options.SetCMDUI(1);
+						enCMDUI = "checked";
+					}
+					else
+					{
+						options.SetCMDUI(0);
+						enCMDUI = "";
+					}
+					msg += string("UI set to <i>") + (strncmp(val, "1", 1) == 0 ? "CMD-UI" : "Pi1541") + "</i><br />";
+void UpdateLCD(const char* track, unsigned temperature);
+					UpdateLCD(nullptr, 0);
+					diskCaddy.Update(true); // force update of LCD and webserver UI
+				}
+				else if (strncmp(element, "drive", 5) == 0)
+				{
+					if (strncmp(val, "1", 1) == 0)
+					{
+						enDr = "checked";
+						Kernel.activate_core(1);
+						DEBUG_LOG("%s: Drive enabled", __FUNCTION__);
+					}
+					else 
+					{
+						enDr = "";
+						DEBUG_LOG("%s: Drive disabled", __FUNCTION__);
+						mount_new = 10; // indicate to end emulator
+					}
+					msg += string("Drive ") + (strncmp(val, "1", 1) == 0 ? "enabled" : "disabled") + "<br />";
+				}
+			}
+		}
+		else if (strncmp(pParams, "[SELID]&", 8) == 0)
+		{
+			const char *id = pParams + 8;
+			DEBUG_LOG("%s: ID selection requested, id = '%s'", __FUNCTION__, id);
+			options.SetDeviceID(atoi(id));
+			msg += string("Device ID set to <i>") + id + "</i><br />";
+		}
 		string options = "";
 		string config = "";
 		string dfn = "SD:/options.txt";
@@ -1855,7 +1961,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		dfn = "SD:/config.txt";
 		read_file(dfn, msg2, config);
 		msg += msg2;
-		String.Format(s_edit_config, msg.c_str(), options.c_str(), config.c_str(), Kernel.get_version(), mem.c_str());
+		String.Format(s_edit_config, msg.c_str(), enCMDUI.c_str(), enDr.c_str(), options.c_str(), config.c_str(), Kernel.get_version(), mem.c_str());
 		pContent = (const u8 *)(const char *)String;
 		nLength = String.GetLength();
 		*ppContentType = "text/html; charset=utf-8";
@@ -1959,6 +2065,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		getline(ss, fops, '&');
 		curr_path = urlDecode(curr_path);
 		type = urlDecode(type);
+		const char* cstyle = s_ContentStyle[STYLE_C64];
+
 		//DEBUG_LOG("type = %s / curr_path = %s", type.c_str(), curr_path.c_str());
 		if (type == "[CHMEDIUM]")
 		{
@@ -2120,10 +2228,11 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				}
 				else if (DiskImage::IsDiskImageExtention(mount_img))
 				{
-					if (read_dir(def_prefix + curr_path, dir) < 0)
+					bool previewFailed = read_dir(def_prefix + curr_path, dir) < 0;
+					if (previewFailed)
 					{
 						//DEBUG_LOG("%s: failed to image content of '%s'", __FUNCTION__, mount_img);
-						msg = "Failed to read image content of <i>'" + string(mount_img) + "'</i>.";
+						content = "Failed to read image content.";
 					}
 					int revers = 0;
 					for (auto it = dir.begin(); it != dir.end(); it++)
@@ -2141,13 +2250,19 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 						}
 						content += "<br />";
 					}
+					if (DiskImage::IsDiskImageD71Extention(mount_img))
+						cstyle = s_ContentStyle[STYLE_C128];
+					else if (DiskImage::IsDiskImageIMDExtention(mount_img))
+						cstyle = s_ContentStyle[STYLE_CPM];
+					else
+						cstyle = s_ContentStyle[STYLE_C64];
 					if (mount_it)
 					{
 						msg = "Mounted <i>" + def_prefix + curr_path + "</i><br />";
 						mount_new = 1;	/* indicate image mount */
 						MsDelay(200);
 					}
-					else
+					else if (!previewFailed)
 						msg = "Selected <i>" + def_prefix + curr_path + "</i><br />";						
 				}
 				else if (endsWith(fullname, ".zip"))
@@ -2179,7 +2294,7 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		String.Format(s_mount, drives.c_str(), msg.c_str(), 
 					(def_prefix + curr_path).c_str(), 
 					buttons.c_str(),
-					curr_dir.c_str(), files.c_str(), content.c_str(),
+					curr_dir.c_str(), files.c_str(), cstyle, content.c_str(),
 					Kernel.get_version(), mem.c_str(),
 					curr_path.c_str(), curr_path.c_str(), _t // rename script
 					);
@@ -2209,6 +2324,8 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		string p = "";
 		string pbn = "";
 		string pv = "";
+		string enPr = "";
+		string enDPr = "";
 		save_CD scwd(Printer::def_prefix.c_str(), def_prefix);
 		//DEBUG_LOG("%s: def_prefix web = %s", __FUNCTION__, def_prefix.c_str());
 		if (printer)
@@ -2233,31 +2350,81 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 				if (extension != string::npos)
 					pv.insert(extension, "-1");
 			}
+			enPr = printer->running() ? "checked" : "";
+			enDPr = printer->get_dprint() ? "checked" : "";
 		}
 		else
 		{
 			msg = "Printer off<br />";
-			DEBUG_LOG("%s: %s, pParm = %s", __FUNCTION__, msg.c_str(), pParams);
+			DEBUG_LOG("%s: %s, pParams = '%s'.", __FUNCTION__, msg.c_str(), pParams);
 		}
 		if (strncmp(pParams, "[SELDRIVER]&", 12) == 0)
 		{
 			const char *drv = &pParams[12]; // security issue
 			DEBUG_LOG("%s: selected '%s'", __FUNCTION__, drv);
-			options.SetPrDriver((char *)drv);
-			if (printer)
+			if (strncmp(drv, "toggle-dprint", 14) == 0)
 			{
-				printer->set_running(false);
-				MsDelay(400);
-				Kernel.activate_core(3);
+				if (printer)
+				{
+					printer->enable_dprint = !printer->enable_dprint;
+					DEBUG_LOG("%s: network printing %s, %p", __FUNCTION__, printer->get_dprint() ? "enabled" : "disabled", printer);
+				}
+			}
+			else
+			{
+				options.SetPrDriver((char *)drv);
+				if (printer)
+				{
+					int r = 5;
+					printer->set_running(false);
+					while (printer && r--)
+						MsDelay(100);
+					Kernel.activate_core(3);
+					r = 5;
+					while (!printer && r--)
+						MsDelay(100);
+					if (!printer)
+						DEBUG_LOG("%s: printer not available after waiting.", __FUNCTION__);
+				}
 			} 
 		}
-		if (strcmp(pParams, "[TOGGLE]") == 0)
+		if (strncmp(pParams, "[TOGGLE]&", 9) == 0)
 		{
-			if (printer)
-				printer->set_running(false);
-			else
+			const char *what = &pParams[9]; // security issue
+			const char *val = strrchr(what, '&');
+			bool v = false;
+			if (val)
+				v = (*(val + 1) == '1');
+			DEBUG_LOG("%s: toggling '%s' val = %d", __FUNCTION__, what, v);
+			if (!printer)
+			{
+				int r = 5;
 				Kernel.activate_core(3);
-		} 
+				while (!printer && r--)
+					MsDelay(100);
+				if (!printer)
+					DEBUG_LOG("%s: printer not available after waiting.", __FUNCTION__);
+			}
+			// printer can change if activated on other core
+			if (printer)
+			{
+				if (strncmp(what, "directPrint", 11) == 0)
+					printer->enable_dprint = v;
+				enDPr = printer->get_dprint() ? "checked" : "";
+				enPr = printer->running() ? "checked" : "";
+				if (strncmp(what, "printer", 7) == 0)
+				{
+					if (v)
+						enPr = "checked";
+					else
+					{
+						enPr = "";
+						enDPr = "";
+						printer->set_running(v);
+					}
+				}
+			}
+		}
 		else if (strcmp(pParams, "[DOWNLOAD]") == 0)
 		{
 			if (printer) 
@@ -2275,9 +2442,36 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 			msg += "Deleted printer spooler";
 		}
 		generate_prpreview(pg, options.GetPrPath(), pv);
-		String.Format(s_print, msg.c_str(), pbn.c_str(), pg.c_str(), Kernel.get_version(), mem.c_str());
+		String.Format(s_print, msg.c_str(), enPr.c_str(), enDPr.c_str(), pbn.c_str(), pg.c_str(), Kernel.get_version(), mem.c_str());
 		pContent = (const u8 *)(const char *)String;
 		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+#ifdef DIAG1571_LOG
+	else if (strcmp(pPath, "/diag1571.html") == 0)
+	{
+		// 1571 test builds: ask the running emulation to write
+		// SD:/pi1571-diag-now.txt (the drive keeps running).
+		extern volatile bool g1571DumpRequest;
+		g1571DumpRequest = true;
+		string msg = "1571 diagnostics requested: SD:/pi1571-diag-now.txt";
+		String.Format(s_status, msg.c_str(), Kernel.get_version(), mem.c_str());
+		pContent = (const u8 *)(const char *)String;
+		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+#endif	
+	else if (strcmp(pPath, "/credits.html") == 0)
+	{
+		String.Format(s_credits, Kernel.get_version(), mem.c_str());
+		pContent = (const u8 *)(const char *)String;
+		nLength = String.GetLength();
+		*ppContentType = "text/html; charset=utf-8";
+	}
+	else if (strcmp(pPath, "/credits-content.html") == 0)
+	{
+		pContent = (const u8 *)s_credits_content;
+		nLength = sizeof s_credits_content-1;
 		*ppContentType = "text/html; charset=utf-8";
 	}
 	else if (strcmp(pPath, "/reset.html") == 0)
