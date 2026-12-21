@@ -7,7 +7,7 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
 - [pottendo-Pi1541 V2.4](#pottendo-pi1541-v24)
   - [Table of Contents](#table-of-contents)
 - [What's pottendo-Pi1541 vs. Pi1541](#whats-pottendo-pi1541-vs-pi1541)
-  - [News V2.5 vs. V2.4](#news-v25-vs-v24)
+  - [News V3.0 vs. V2.4](#news-v30-vs-v24)
 - [Installation](#installation)
   - [Hardware](#hardware)
 - [Status \& Details](#status--details)
@@ -82,38 +82,29 @@ Some further ideas:
 
 Some discussions, announcements one can find in the Forum64 thread, [here](https://www.forum64.de/index.php?thread/155126-new-release-pottendo-pi1541-webserver-for-upload-images-updates/&postID=2276999#post2276999).
 
-## News V2.5 vs. V2.4
+## News V3.0 vs. V2.4
 
-V2.5Beta 5
 - Fix NetMask in example options.txt
 - Fix support of multiple ROMs on PiZero
-- Move network again to core0 and optimize temperature further - should be now equal to legacy (for same functionality; i.e. network: +~6C, printer: +6C. both can be disabled at runtime, see below.
+- Move network again to core0 and **optimize temperature** further - should be now equal to legacy (for same functionality; i.e. network: +~6C, printer: +6C. both can be disabled at runtime, see below.
 - Show emulator in stats
 - Support startup with disabled drive by chosing a deviceID < 0, e.g. -8, -9,...
-- Added Enable/Disable of drive emulation, new UI control (use case: printer-only)
+- Added Enable/Disable of drive emulation, new UI control (use case: **printer-only**)
 - Added Enable/Disable network printing via WebUI, new UI controls
-- JiffyDOS support ($, Read) in IEC Emulation
-  
-V2.5Beta 4
+- **JiffyDOS support in IEC Emulation** ($, Read)
 - Add a dos1571 to the release package
 - Control debug/tracing for 1571/81/Swap in defs.h
 - Support d71 image creation from webbrowser
 - Show preview in different colors dependent on image types
 - Image preview of D71 amd IMD (CP/M) diskimages, AI assisted code
-- Optimized Emulation cores, improving emulation quality and temperature stability, Credits to @F1erlight
-- New 1571 emulation, Credits to @F1erlight
-
-V2.5Beta 3
+- Optimized Emulation cores, **improving emulation quality and temperature stability**, Credits to @Firelight
+- New **1571 emulation**, Credits to @Firelight
 - Fix deviceID reset, when deviceID was changed with long-press
-- Ai-supported merge of the 1541 Ultimate printer drivers, credits to all contributors to https://github.com/GideonZ/1541ultimate/tree/master 
-
-V2.5Beta 2
+- Ai-supported merge of the **1541 Ultimate printer drivers**, credits to all contributors to https://github.com/GideonZ/1541ultimate/tree/master 
 - Change Config menu: cmdui and drive device ID can be changed during runtime
-- Merge new CMDUI code, credits to @F1erlight!
-- Fixed Pi1581 Emulation to really benefit from SRQ (if available) in C128 mode - Credits to @F1erlight!
-
-V2.5Beta 1
-- Improved printer: accept chunked HTML response, derive DPI and margins for A4 printing, scale the image and print not relying on printer scale capabilities.
+- Merge **new CMDUI** code, credits to @Firerlight!
+- **Fixed Pi1581 Emulation** to really benefit from **SRQ(()) (if available) in C128 mode - Credits to @Firelight!
+- **Improved printer**: accept chunked HTML response, derive DPI and margins for A4 printing, scale the image and print not relying on printer scale capabilities.
 - PrinterName must now be prefixed with `ipp://` or `ipps://` to select TLS or not; some printer may require this.
 
 # Installation
@@ -690,7 +681,7 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 	<tbody>
 		<tr><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
 		<tr><td>Scott Hutter</td><td>PiCMD-HD Emulator</td><td>@xlar54 <a href="https://github.com/xlar54/PiCMD">PiCMD</a></td></tr>
-		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@F1relight</td></tr>
+		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@Firelight</td></tr>
 		<tr><td>Rene Stange, Stephan Mühlstrasser</td><td>circle, circle-stdlib Pi baremetal environment</td><td><a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a></td></tr>
 		<tr><td>VICE project</td><td>Inspiration and printer drivers</td><td><a href="https://sourceforge.net/projects/vice-emu/">VICE</a></td></tr>
 		<tr><td>1541ultimate</td><td>Printer drivers</td><td><a href="https://github.com/GideonZ/1541ultimate">1541ultimate</a></td></tr>
