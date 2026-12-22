@@ -763,6 +763,7 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
 	FSIZE_t image_size = 0;
 	FILINFO fi;
 	static char tbuf[256];
+	static char partition_name[17];
     unsigned partition_number = 0;
     unsigned table_sector_index = 0;
     uint8_t next_track = 0;
@@ -843,8 +844,23 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
             const uint8_t *entry = table_sector + i * ENTRY_SIZE;
             uint8_t type = entry[2];
 
-            if (type == 0x00) // unused partition
+            size_t name_length = 0;
+            while (name_length < sizeof(partition_name) - 1) {
+                uint8_t c = entry[0x05 + name_length];
+                if (c == 0x00 || c == 0xa0)
+                    break;
+                partition_name[name_length++] = (char)c;
+            }
+            partition_name[name_length] = 0;
+
+            if (name_length == 0)
                 continue;
+
+            unsigned current_partition_number = partition_number++;
+            if (type == 0xff)
+                continue;
+			if (type == 0x00)
+				sprintf(partition_name, "...NOT IN USE...");
             uint32_t start_block = be24(entry + 0x15);
             uint16_t size_blocks = be16(entry + 0x1e);
             uint64_t start_offset = (uint64_t)start_block * 512;
@@ -852,7 +868,7 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
 
             double size_mib = (double)size_bytes / (1024.0 * 1024.0);
             snprintf(tbuf, 255, "%u %-16s %-10s %-5u %2.2f", 
-				partition_number, entry + 0x05, 
+				current_partition_number, partition_name,
 			    partition_type(type), size_blocks * 2, size_mib);
 			dir.push_back(string(tbuf));
 #if 0
@@ -863,7 +879,6 @@ static bool DHDDiskInfo(string &name, list<string> &dir)
                        (start_offset + size_bytes - 1));
 #endif	    
 
-            partition_number++;
         }
 
         if (nt == 0) // terminate table

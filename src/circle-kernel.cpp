@@ -405,24 +405,6 @@ TShutdownMode CKernel::Run(void)
 			}
 		}
 	}
-#if 0
-	logger.finished_booting("display core");
-	if (options.GetHeadLess() == false)
-	{
-		UpdateScreen(nullptr); // this doesn't return
-		DEBUG_LOG("%s: unexpected return of display thread on core %d", __FUNCTION__, 0);
-	}
-	DEBUG_LOG("%s: running headless", __FUNCTION__);
-	if (!options.NetworkOn())
-	{
-		// no network, no core 2, update LCD 
-		while (true)
-		{
-			MsDelay_core0pd(100);
-			lcd_showheadless();
-		}
-	}
-#endif
 	DEBUG_LOG("%s: halting core 0", __FUNCTION__);
 
 /*
@@ -963,37 +945,7 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 			} while (true);
 		break;
 	case NET_CORE:
-#if 0	
-		run_net = Kernel.setup_network(core);
-		core2activated = (run_net == 1) ? 1 : 0;	// if options give value >1 then start disabled
-		logger.finished_booting("network core");
-		while (run_net)
-		{
-			unsigned long ticks = 0;
-			while (core2activated == 0)
-			{
-				DataMemBarrier();
-				WaitForEvent();
-				wakes_net++;
-				if (options.GetHeadLess() && (Kernel.get_clock_ticks() - ticks) > (1000 * 100))
-				{
-					Kernel.lcd_showheadless();
-					ticks = Kernel.get_clock_ticks();
-				}
-        	}
-	        DataMemBarrier();
-			DEBUG_LOG("%s: network & display core %d activated (%ld wakes)", __FUNCTION__, core, wakes_net);
-			while (Kernel.net_running())
-			{
-				reboot_hook();
-				MsDelay_s(100);
-				if (options.GetHeadLess())
-					Kernel.lcd_showheadless();
-			}
-			core2activated = wakes_net = 0;
-		}
-#endif		
-		DEBUG_LOG("%s: halting network & display core %d", __FUNCTION__, core);
+		DEBUG_LOG("%s: core %d unused", __FUNCTION__, core);
 		break;
 	case PRINTER_CORE: /* other emulator */
 	{
