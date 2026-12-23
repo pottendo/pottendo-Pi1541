@@ -215,45 +215,43 @@ void m8520::Execute()
 					// in addition, the SP bit in the interrupt control register is set to show that the shift register can be supplied with new data.
 					//DEBUG_LOG("o %d\r\n", serialBitsShiftedSoFar);
 
-					if (serialBitsShiftedSoFar >= 8)
+					if (serialBitsShiftedSoFar >= 8 && CNTPin)
 					{
-						// If no further data is to be transmitted, after the 8th CNT pulse, CNT will return high and SP will remain at the level of the last data bit transmitted.
-						CNTPin = true;
+						// Idle: after the 8th CNT pulse CNT stays high and SP keeps the last data bit.
 					}
 					else
 					{
 						// Data is shifted out on the SP pin at 1 / 2 the underflow rate of TIMER A.
 						// (provided TIMER A is running and in continuous mode)
 
-						bool oldCNT = CNTPin;
 						// The clock signal derived from TIMER A appears as an output on the CNT pin.
 						CNTPin = !CNTPin;
 
 						// Datashifted out becomes valid on the falling edge of CNT and remains valid until the next falling edge.
-						if (!CNTPin)	//(timerATimeOutCount & 1) == 0)
+						if (!CNTPin)
 						{
 							// SDR data is shifted out MSB first and serial input data should also appear in this format.
 							SPPin = (serialShiftRegister & 0x80) != 0;
 							serialShiftRegister <<= 1;
-
-							//DEBUG_LOG("o%d\r\n", serialBitsShiftedSoFar);
-
 							serialBitsShiftedSoFar++;
-
-							if (serialBitsShiftedSoFar == 8)
+						}
+						else if (serialBitsShiftedSoFar == 8)
+						{
+							// Real 6526/8520: the SP interrupt comes after the 8th CNT
+							// pulse, i.e. on the rising edge where the receiver latches
+							// the last bit - not on the falling edge that puts it on SP.
+							// Flagging it half a CNT period early let the drive signal
+							// "byte ready" before the C128 had clocked in bit 0.
+							SetInterrupt(IR_SDR);
+							// "If the Serial Data Register was loaded with new
+							// information prior to this interrupt, the new data will
+							// automatically be loaded into the shift register and
+							// transmission will continue."
+							if (serialOutputPending)
 							{
-								//DEBUG_LOG("o %04x\r\n", pc);
-								SetInterrupt(IR_SDR);
-								// "If the Serial Data Register was loaded with new
-								// information prior to this interrupt, the new data will
-								// automatically be loaded into the shift register and
-								// transmission will continue."
-								if (serialOutputPending)
-								{
-									serialShiftRegister = serialPortRegister;
-									serialBitsShiftedSoFar = 0;
-									serialOutputPending = false;
-								}
+								serialShiftRegister = serialPortRegister;
+								serialBitsShiftedSoFar = 0;
+								serialOutputPending = false;
 							}
 						}
 					}
@@ -465,10 +463,13 @@ unsigned char m8520::Read(unsigned int address)
 			value = timerACounter >> 8;
 		break;
 		case TBLO:
-			value = timerACounter & 0xff;
+			// Timer B, not Timer A: a 1581 loader timing out on Timer B
+			// read the fast-running serial baud timer and gave up waiting
+			// for the C128 after 0.35 ms instead of about 1 s.
+			value = timerBCounter & 0xff;
 		break;
 		case TBHI:
-			value = timerACounter >> 8;
+			value = timerBCounter >> 8;
 		break;
 
 		// Since a carry from one stage to the next can occur at any time with respect to a	read operation, a latching function is included to keep all Time of Day information constant during a read sequence.
@@ -543,10 +544,10 @@ unsigned char m8520::Peek(unsigned int address)
 			value = timerACounter >> 8;
 		break;
 		case TBLO:
-			value = timerACounter & 0xff;
+			value = timerBCounter & 0xff;
 		break;
 		case TBHI:
-			value = timerACounter >> 8;
+			value = timerBCounter >> 8;
 		break;
 		case EVENT_LSB:
 			value = (unsigned char)(TODLatch);
@@ -680,7 +681,7 @@ void m8520::Write(unsigned int address, unsigned char value)
 				// fast byte the 1581 sent went out as $00 (a C128 in 128 mode
 				// saw an empty directory). Load it now if the shifter is idle,
 				// else send it straight after the byte going out.
-				if (serialBitsShiftedSoFar >= 8)
+				if (serialBitsShiftedSoFar >= 8 && CNTPin)
 				{
 					serialShiftRegister = value;
 					serialBitsShiftedSoFar = 0;

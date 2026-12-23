@@ -87,6 +87,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 1
+- Improved/fixed m8520 emulator (fixes colour_spectrum demo on D71/D81), credits to @Firelight
 - Fix CMD-HD partition preview for images with some empty partitions
   
 # Installation
