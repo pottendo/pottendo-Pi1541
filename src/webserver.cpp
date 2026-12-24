@@ -1078,37 +1078,21 @@ static FRESULT gen_index(string &index, string path)
 	return f_closedir(&dir);
 }
 
-static int read_dir(string name, list<string> &dir)
+static int read_dir_image(const string &name, unsigned char *image, unsigned size, bool complete, list<string> &dir)
 {
 	FILINFO fileinfo;
-	FIL fp;
 	int ret = -1;
-	if (DiskImage::IsDiskImageCMDHDExtention(name.c_str()))
-		return DHDDiskInfo(name, dir);
-	if (f_open(&fp, name.c_str(), FA_READ) != FR_OK)
-		return -1;
 	strncpy(fileinfo.fname, name.c_str(), 255);
 	fileinfo.fname[255] = '\0';
-	UINT bytesRead = 0;
-	SetACTLed(true);
-	memset(img_buf, 0xff, READBUFFER_SIZE);
-	FRESULT readResult = f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
-	SetACTLed(false);
 	DiskImage::DiskType diskType = DiskImage::GetDiskImageTypeViaExtention(fileinfo.fname);
-	bool complete = f_size(&fp) == bytesRead;
-	FRESULT closeResult = f_close(&fp);
-	if (readResult != FR_OK || closeResult != FR_OK ||
-		(!complete && (diskType == DiskImage::D71 || diskType == DiskImage::IMD)))
-	{
-		DEBUG_LOG("%s: failed to read complete image '%s'", __FUNCTION__, name.c_str());
+	if (!complete && (diskType == DiskImage::D71 || diskType == DiskImage::IMD))
 		return -1;
-	}
 
 	if (diskType == DiskImage::D71 || diskType == DiskImage::IMD)
 	{
 		bool ok = diskType == DiskImage::D71
-			? PreviewD71(img_buf, bytesRead, dir)
-			: PreviewIMD(img_buf, bytesRead, dir);
+			? PreviewD71(image, size, dir)
+			: PreviewIMD(image, size, dir);
 		if (!ok)
 			DEBUG_LOG("%s: invalid image '%s'", __FUNCTION__, name.c_str());
 		return ok ? 1 : -1;
@@ -1124,28 +1108,28 @@ static int read_dir(string name, list<string> &dir)
 	switch (diskType)
 	{
 		case DiskImage::D64:
-			ret = diskImage->OpenD64(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenD64(&fileinfo, image, size);
 			break;
 		case DiskImage::G64:
-			ret = diskImage->OpenG64(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenG64(&fileinfo, image, size);
 			break;
 #if defined(PI1581SUPPORT)				
 		case DiskImage::D81:
-			ret = D81DiskInfo(img_buf, &dir);
+			ret = D81DiskInfo(image, &dir);
 			goto out;
 		break;
 #endif				
 		case DiskImage::T64:
-			ret = diskImage->OpenT64(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenT64(&fileinfo, image, size);
 			break;
 		case DiskImage::PRG:
-			ret = diskImage->OpenPRG(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenPRG(&fileinfo, image, size);
 			break;
 		case DiskImage::NIB:
-			ret = diskImage->OpenNIB(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenNIB(&fileinfo, image, size);
 			break;
 		case DiskImage::NBZ:
-			ret = diskImage->OpenNBZ(&fileinfo, img_buf, bytesRead);
+			ret = diskImage->OpenNBZ(&fileinfo, image, size);
 			break;
 		default:
 			break;
@@ -1161,6 +1145,53 @@ out:
 	diskImage->Close();
 	delete diskImage;
 	return ret;
+}
+
+static int read_dir(string name, list<string> &dir)
+{
+	FIL fp;
+	int ret = -1;
+	if (DiskImage::IsDiskImageCMDHDExtention(name.c_str()))
+		return DHDDiskInfo(name, dir);
+	if (f_open(&fp, name.c_str(), FA_READ) != FR_OK)
+		return -1;
+	UINT bytesRead = 0;
+	SetACTLed(true);
+	memset(img_buf, 0xff, READBUFFER_SIZE);
+	FRESULT readResult = f_read(&fp, img_buf, READBUFFER_SIZE, &bytesRead);
+	SetACTLed(false);
+	bool complete = f_size(&fp) == bytesRead;
+	FRESULT closeResult = f_close(&fp);
+	if (readResult != FR_OK || closeResult != FR_OK)
+	{
+		DEBUG_LOG("%s: failed to read complete image '%s'", __FUNCTION__, name.c_str());
+		return -1;
+	}
+	return read_dir_image(name, img_buf, bytesRead, complete, dir);
+}
+
+static string image_preview_html(const string &name, unsigned char *image, unsigned size)
+{
+	list<string> lines;
+	if (!DiskImage::IsDiskImageExtention(name.c_str()) ||
+		DiskImage::IsDiskImageCMDHDExtention(name.c_str()) ||
+		read_dir_image(name, image, size, true, lines) < 0)
+		return "";
+
+	string result;
+	unsigned lineNumber = 0;
+	for (auto line : lines)
+	{
+		int reverse = lineNumber++ == 0 ? 128 : 0;
+		for (unsigned i = 0; i < line.length(); ++i)
+		{
+			char encoded[16];
+			snprintf(encoded, sizeof(encoded), "&#x0ee%02x;", petscii2screen(line[i]) + reverse);
+			result += encoded;
+		}
+		result += "<br>";
+	}
+	return result;
 }
 
 void drives_html(string &drives)
@@ -1491,6 +1522,25 @@ THTTPStatus CWebServer::GetContent (const char  *pPath,
 		{
 			string url(pParams);
 			return pi1541_proxy_html(url, pBuffer, pLength, ppContentType, pHeader);
+		}
+		if (strcmp(pPath, "/web/image-preview.html") == 0)
+		{
+			const char *pPartHeader;
+			const u8 *pPartData;
+			unsigned nPartLength;
+			if (!GetMultipartFormPart(&pPartHeader, &pPartData, &nPartLength) ||
+				!extract_field("filename=\"", pPartHeader, filename, extension) ||
+				nPartLength == 0)
+				return HTTPBadRequest;
+			string preview = image_preview_html(filename, const_cast<u8 *>(pPartData), nPartLength);
+			if (preview.empty())
+				return HTTPBadRequest;
+			if (preview.length() >= *pLength)
+				return HTTPInternalServerError;
+			memcpy(pBuffer, preview.c_str(), preview.length());
+			*pLength = preview.length();
+			*ppContentType = "text/html; charset=UTF-8";
+			return HTTPOK;
 		}
 		if (strcmp(pPath, "/web/update-web.html") == 0)
 		{

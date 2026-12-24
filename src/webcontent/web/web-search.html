@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/4.5.2/darkly/bootstrap.min.css"
+		integrity="sha512-8lE+UgnY2CgbE+WDsGwSwAiMOswuRYm11jXYV5KWH6XfSDAzrdRMbPQDpCwzVjJbe9quHrNNPV6N/llRKnw5Hg=="
+		crossorigin="anonymous">
+	<link rel="icon" href="/favicon.ico" type="image/x-icon">
+	<title>Pi1541 Download Search</title>
+	<style>
+		a:link,
+		a:visited {
+			color: #fff;
+		}
+		a:hover,
+		a:active {
+			color: #ff0;
+		}
+		.header {
+			background-color: #000;
+			padding: 8px 0;
+			text-align: center;
+		}
+		.header img {
+			height: auto;
+			max-width: 720px;
+			width: 100%;
+		}
+		@font-face {
+			font-family: 'C64 Pro Mono';
+			src: url('/C64_Pro_Mono.ttf') format('truetype');
+		}
+		.header-copy {
+			min-width: 15rem;
+			padding-left: 1rem;
+			text-align: left;
+		}
+		.menu-row {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			gap: .5rem;
+		}
+		.result-table {
+			table-layout: fixed;
+		}
+		.result-table th,
+		.result-table td {
+			overflow-wrap: anywhere;
+		}
+		.result-table th:first-child {
+			width: 13rem;
+		}
+		.result-table td {
+			vertical-align: middle;
+		}
+		.status {
+			min-height: 1.5rem;
+		}
+		.download-panel .list-group-item {
+			align-items: center;
+			display: flex;
+			flex-wrap: wrap;
+			gap: .5rem;
+			justify-content: space-between;
+		}
+		.download-name {
+			min-width: 12rem;
+			overflow-wrap: anywhere;
+		}
+		.preview-dialog {
+			background: #222;
+			border: 1px solid #666;
+			color: #fff;
+			max-width: 52rem;
+			padding: 0;
+			width: calc(100% - 2rem);
+		}
+		.preview-dialog::backdrop {
+			background: rgba(0, 0, 0, .75);
+		}
+		.preview-dialog header {
+			align-items: center;
+			border-bottom: 1px solid #555;
+			display: flex;
+			justify-content: space-between;
+			padding: .75rem 1rem;
+		}
+		.preview-dialog main {
+			max-height: 75vh;
+			overflow: auto;
+			padding: 1rem;
+		}
+		.preview-dialog table th {
+			width: 7rem;
+		}
+		.preview-summary {
+			display: grid;
+			gap: 1rem;
+			grid-template-columns: minmax(0, 3fr) minmax(12rem, 2fr);
+		}
+		.archive-preview {
+			background: #1e1e1e;
+			border: 1px solid #555;
+			max-height: 18rem;
+			overflow: auto;
+			padding: .75rem;
+		}
+		.archive-entry {
+			display: flex;
+			font-family: monospace;
+			font-size: .75rem;
+			gap: 1rem;
+			justify-content: space-between;
+			overflow-wrap: anywhere;
+		}
+		button.archive-entry {
+			background: transparent;
+			border: 0;
+			color: #fff;
+			cursor: pointer;
+			padding: .1rem 0;
+			text-align: left;
+			width: 100%;
+		}
+		button.archive-entry:hover,
+		button.archive-entry.selected {
+			color: #ff0;
+		}
+		.archive-entry span:last-child {
+			white-space: nowrap;
+		}
+		.preview-path {
+			font-family: monospace;
+			overflow-wrap: anywhere;
+		}
+		.image-directory {
+			background: #2844c4;
+			color: #9fade9;
+			font-family: 'C64 Pro Mono', monospace;
+			font-size: 16px;
+			line-height: 16px;
+			margin-top: .75rem;
+			min-height: 3rem;
+			overflow: auto;
+			padding: .5rem;
+			white-space: nowrap;
+		}
+		@media (max-width: 575px) {
+			.header table {
+				display: block;
+			}
+			.header td {
+				display: block;
+			}
+			.preview-summary {
+				grid-template-columns: 1fr;
+			}
+		}
+	</style>
+</head>
+
+<body>
+	<br>
+	<div class="container">
+		<div class="container header">
+			<table class="w-100">
+				<tr>
+					<td class="header-copy">
+						<h1>Pi1541 WebUI</h1>
+						<p>by pottendo</p>
+						<h3>Download Search</h3>
+					</td>
+					<td>
+						<a href="/index.html">
+							<img src="/web/pi1541-logo.png" alt="Pi1541">
+						</a>
+					</td>
+				</tr>
+			</table>
+		</div>
+
+		<div class="container bg-dark">
+			<br>
+			<div class="menu-row">
+				<a class="btn btn-success" href="/index.html">Upload/Manage SDCard</a>
+				<a class="btn btn-success" href="/web/web-upload.html">Alternative WebUI</a>
+			</div>
+			<hr>
+
+			<form id="search-form">
+				<div class="form-row">
+					<div class="form-group col-md-3">
+						<label for="provider">Source</label>
+						<select class="form-control" id="provider">
+							<option value="csdb">CSDb</option>
+						</select>
+					</div>
+					<div class="form-group col-md-7">
+						<label for="query">Search</label>
+						<input class="form-control" id="query" type="search" autocomplete="off"
+							placeholder="Release, game, group..." required>
+					</div>
+					<div class="form-group col-md-2">
+						<label>&nbsp;</label>
+						<button class="btn btn-success btn-block" id="search-button" type="submit">Search</button>
+					</div>
+				</div>
+				<p class="small" id="provider-help"></p>
+			</form>
+
+			<div class="status" id="status" role="status" aria-live="polite"></div>
+			<div class="table-responsive">
+				<table class="table table-striped table-dark result-table" id="results-table" hidden>
+					<thead>
+						<tr>
+							<th>Action</th>
+							<th>Release</th>
+							<th>Creator</th>
+							<th>Type</th>
+							<th>Date</th>
+						</tr>
+					</thead>
+					<tbody id="results"></tbody>
+				</table>
+			</div>
+
+			<br>
+		</div>
+
+		<p class="small">Source pages are queried through the Pi1541 web proxy. Only download formats accepted by the
+			Pi1541 web upload can be saved to the SD card.</p>
+		<p class="small">Find the pottendo-Pi1541 project resources here
+			<a href="https://github.com/pottendo/pottendo-Pi1541" target="_blank" rel="noopener">pottendo-Pi1541</a>.
+		</p>
+	</div>
+
+	<dialog class="preview-dialog" id="preview-dialog">
+		<header>
+			<h4 class="mb-0" id="preview-title">Release details</h4>
+			<button class="btn btn-secondary btn-sm" id="preview-close" type="button">Close</button>
+		</header>
+		<main>
+			<div id="preview-loading">Loading...</div>
+			<div id="preview-content" hidden>
+				<div class="preview-summary">
+					<table class="table table-sm table-dark mb-0">
+						<tbody id="preview-details"></tbody>
+					</table>
+					<aside class="archive-preview">
+						<h6>File contents</h6>
+						<div id="preview-archive-status" class="small">No archive selected.</div>
+						<div id="preview-archive"></div>
+						<div class="image-directory" id="preview-directory">Select a disk image to preview.</div>
+					</aside>
+				</div>
+				<div class="mb-2" id="preview-status" role="status" aria-live="polite"></div>
+				<h5>Downloads</h5>
+				<p class="small mb-2">Save to Pi uploads below the suggested CSDb release directory.</p>
+				<div class="list-group" id="preview-downloads"></div>
+			</div>
+		</main>
+	</dialog>
+
+	<script src="/web/web-search.js"></script>
+</body>
+
+</html>
