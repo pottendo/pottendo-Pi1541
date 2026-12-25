@@ -42,7 +42,7 @@ Almost all Pi model specific bindings which have a counterparts in Circle have b
 A web-server has been added which features the WebUI:
 - Pi1571 emulator
 - Fixed Pi1581 emulator
-- PiCMD Emulator: Credits to @xlar54 for the original CMD-HD emulator and again @F1erlight to improve the timing, fixes in the SRQ handling
+- PiCMD Emulator: Credits to @xlar54 for the original CMD-HD emulator and again @Firelight to improve the timing, fixes in the SRQ handling
 - Printer emulator. Check details below.
 - Manage Upload and SDCard
   - support USB drives in WebUI, image files must be located under directory '/1541' on the USB drives/sticks.
@@ -62,7 +62,7 @@ A web-server has been added which features the WebUI:
   - mount images, LST files
   - image content preview, including Commodore DOS and C128 CP/M D71, and D81 images; IMD previews support FAT12 DOS and assume Kaypro II/IV CP/M layouts when their geometry and directory match (other formats may share that geometry)
   - image preview
-- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators, credits to @F1erlight
+- Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators, credits to @Firelight
 - Support edit of _options.txt_, _config.txt_ and _.LST_ files
 - Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
 - View & Download log-messages
@@ -87,6 +87,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 1
+- CSDb search menu, AI assisted code based on @skyie's alternativ GUI code, credits to @skyie
 - Improved/fixed m8520 emulator (fixes colour_spectrum demo on D71/D81), credits to @Firelight
 - Fix CMD-HD partition preview for images with some empty partitions
   
@@ -656,19 +657,24 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 <table class="table table-dark table-striped" style="width: 100%;">
 	<thead>
 		<tr>
+			<th style="width: 8rem;"></th>
 			<th>Name</th>
 			<th>Contribution</th>
 			<th>Reference</th>
 		</tr>
 	</thead>
 	<tbody>
-		<tr><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
+		<tr><td rowspan="11" style="position: relative; width: 8rem; overflow: hidden;"><img src="/pi1541-logo.png" alt="Pi1541" style="position: absolute; left: 50%; top: 50%; width: 42rem; height: auto; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center;" /></td><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
 		<tr><td>Scott Hutter</td><td>PiCMD-HD Emulator</td><td>@xlar54 <a href="https://github.com/xlar54/PiCMD">PiCMD</a></td></tr>
-		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@Firelight</td></tr>
+		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@F1relight</td></tr>
 		<tr><td>Rene Stange, Stephan Mühlstrasser</td><td>circle, circle-stdlib Pi baremetal environment</td><td><a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a></td></tr>
 		<tr><td>VICE project</td><td>Inspiration and printer drivers</td><td><a href="https://sourceforge.net/projects/vice-emu/">VICE</a></td></tr>
 		<tr><td>1541ultimate</td><td>Printer drivers</td><td><a href="https://github.com/GideonZ/1541ultimate">1541ultimate</a></td></tr>
 		<tr><td>@znarF, @svOlli</td><td>HW donation</td><td>F64 members</td></tr>
+		<tr><td>@skie</td><td>Alternative GUI inspiration for CSDb search, used to feed into AI as starting point</td><td>F64 member</td></tr>
+		<tr><td>@hgryska, @RetroNynjah, @Bobbel</td><td>some code contributions</td><td>F64 members</td></tr>
+		<tr><td>Claude, MAI Code 2 and other AI models</td><td>AI enabled us to fix the very subtle timing issues, improve overall emulator accuracy, supported in merging printer drivers and CSDb search menu</td><td></td></tr>
+		<tr><td>pottendo</td><td>everything else</td><td><a href="https://github.com/pottendo/pottendo-Pi1541">pottendo-Pi1541</a></td></tr>
 	</tbody>
 </table>
 <!-- END INCLUDE: src/webcontent/credits-content.html -->

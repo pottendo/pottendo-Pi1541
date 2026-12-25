@@ -69,6 +69,23 @@
 		.result-table td {
 			vertical-align: middle;
 		}
+		.result-action {
+			align-items: center;
+			display: flex;
+			gap: .25rem;
+		}
+		.result-action-icon {
+			align-items: center;
+			display: inline-flex;
+			height: 1.7rem;
+			justify-content: center;
+			padding: .2rem;
+			width: 1.7rem;
+		}
+		.result-action-icon svg {
+			height: .9rem;
+			width: .9rem;
+		}
 		.status {
 			min-height: 1.5rem;
 		}
@@ -120,7 +137,7 @@
 		}
 		.preview-dialog main {
 			height: calc(100% - 3.5rem);
-			overflow: auto;
+			overflow: hidden;
 			padding: 1rem;
 		}
 		.preview-dialog table th {
@@ -130,11 +147,29 @@
 			display: grid;
 			gap: 1rem;
 			grid-template-columns: minmax(0, 3fr) minmax(12rem, 2fr);
+			height: 100%;
+			min-height: 0;
+		}
+		#preview-content {
+			height: 100%;
+		}
+		.preview-information {
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			overflow: auto;
+		}
+		.preview-actions {
+			flex: 0 0 auto;
 		}
 		.archive-preview {
 			background: #1e1e1e;
 			border: 1px solid #555;
-			max-height: 18rem;
+			display: flex;
+			flex-direction: column;
+			height: 100%;
+			max-height: none;
+			min-height: 0;
 			overflow: auto;
 			padding: .75rem;
 		}
@@ -172,6 +207,7 @@
 			font-family: 'C64 Pro Mono', monospace;
 			font-size: 16px;
 			line-height: 16px;
+			flex: 1 1 auto;
 			margin-top: .75rem;
 			min-height: 3rem;
 			overflow: auto;
@@ -195,6 +231,13 @@
 			}
 			.preview-summary {
 				grid-template-columns: 1fr;
+				height: auto;
+			}
+			.archive-preview {
+				height: 50vh;
+			}
+			.preview-dialog main {
+				overflow: auto;
 			}
 		}
 	</style>
@@ -209,6 +252,7 @@
 					<td class="header-copy">
 						<h1>Pi1541 WebUI</h1>
 						<p>by pottendo</p>
+						<p style="text-align:left"><a href="/credits.html">Credits</a></p>
 						<h3>Download Search</h3>
 					</td>
 					<td>
@@ -231,7 +275,7 @@
 							<a href="/mount-imgs.html"><input type="submit" class="btn btn-success"
 									value="Mount Images"></a>
 							<a href="/web/web-search.html"><input type="submit" class="btn btn-success"
-									style="font-weight: bold; color: black;" value="CSDb"></a>
+									style="font-weight: bold; color: black;" title="AI assisted" value="CSDb"></a>
 							<a href="/edit-config.html"><input type="submit" class="btn btn-success"
 									value="Change Config"></a>
 							<a href="/print.html"><input type="submit" class="btn btn-success"
@@ -322,9 +366,21 @@
 			<div id="preview-loading">Loading...</div>
 			<div id="preview-content" hidden>
 				<div class="preview-summary">
-					<table class="table table-sm table-dark mb-0">
-						<tbody id="preview-details"></tbody>
-					</table>
+					<section class="preview-information">
+						<table class="table table-sm table-dark mb-0">
+							<tbody id="preview-details"></tbody>
+						</table>
+						<div class="preview-actions">
+							<div class="mb-2" id="preview-status" role="status" aria-live="polite"></div>
+							<h5>Downloads</h5>
+							<p class="small mb-2">Save to Pi uploads below the suggested CSDb release directory.</p>
+							<div class="custom-checkbox mb-2">
+								<input id="automount" type="checkbox">
+								<label for="automount">Automount after saving</label>
+							</div>
+							<div class="list-group" id="preview-downloads"></div>
+						</div>
+					</section>
 					<aside class="archive-preview">
 						<h6>File contents</h6>
 						<div id="preview-archive-status" class="small">No archive selected.</div>
@@ -332,14 +388,6 @@
 						<div class="image-directory" id="preview-directory">Select a disk image to preview.</div>
 					</aside>
 				</div>
-				<div class="mb-2" id="preview-status" role="status" aria-live="polite"></div>
-				<div class="custom-checkbox mb-2">
-					<input id="automount" type="checkbox">
-					<label for="automount">Automount after saving</label>
-				</div>
-				<h5>Downloads</h5>
-				<p class="small mb-2">Save to Pi uploads below the suggested CSDb release directory.</p>
-				<div class="list-group" id="preview-downloads"></div>
 			</div>
 		</main>
 	</dialog>

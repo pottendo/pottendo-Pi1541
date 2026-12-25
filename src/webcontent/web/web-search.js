@@ -195,6 +195,24 @@
 		return element;
 	}
 
+	const icons = {
+		open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>',
+		download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>'
+	};
+
+	function iconAction(type, title, action) {
+		const control = action ? document.createElement("button") : document.createElement("a");
+		control.className = "btn btn-success btn-sm result-action-icon";
+		control.title = title;
+		control.setAttribute("aria-label", title);
+		control.innerHTML = icons[type];
+		if (action) {
+			control.type = "button";
+			control.addEventListener("click", action);
+		}
+		return control;
+	}
+
 	function renderResults(results) {
 		searchResults = results;
 		currentPage = 1;
@@ -216,19 +234,19 @@
 		results.forEach(result => {
 			const row = document.createElement("tr");
 			const actionCell = document.createElement("td");
-			const detailButton = button("Files", "btn-success btn-sm", () => showDownloads(result));
+			const actionRow = document.createElement("div");
+			actionRow.className = "result-action";
+			const detailButton = iconAction("download", "Download & install", () => showDownloads(result));
 			detailButton.disabled = !result.url && !result.downloads?.length;
-			actionCell.append(detailButton);
-
+			actionRow.append(detailButton);
 			if (result.url) {
-				const sourceLink = document.createElement("a");
-				sourceLink.className = "btn btn-secondary btn-sm ml-1";
+				const sourceLink = iconAction("open", "Open CSDb");
 				sourceLink.href = result.url;
 				sourceLink.target = "_blank";
 				sourceLink.rel = "noopener";
-				sourceLink.textContent = "Open";
-				actionCell.append(sourceLink);
+				actionRow.append(sourceLink);
 			}
+			actionCell.append(actionRow);
 
 			row.append(actionCell);
 			[result.name, result.group, result.type, result.date].forEach(value => {
