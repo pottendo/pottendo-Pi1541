@@ -192,6 +192,7 @@ The emulation is quite demanding for Pis (reaction time in <1us). Empirically I'
   - don't use 64bit builds, see `config.txt`
 - I've seen that DMA sound delays emulation
   - `SoundOnGPIO = 1` for Buzzer or `SoundOnGPIO = -1` for no sound at all
+- Some programs insist in original ROMs, no Jiffy or other alternatives. E.g. Sidewize.g64 (a greazeweazel dump) insists of original drive ROMs, otherwise fails to load.
 - Users have reported
   - IEC Cable length and quality may have an impact
   - Quality of LS and level shifter of the Pi1541 HW
@@ -438,7 +439,7 @@ useDHCP = 1 // get network config automatically, else set to '0' and define stat
 - D81 LST mounted set. Changing images works; but if one just loads '$' then always the directory of the first image is loaded from the host.
 - PiZero2W won't run stable with HDMI enabled @1400 Mhz -> keep HDMI disabled (`DisableHDMI = 1`) or reduce clock-speed in `config.txt`.
 - Status in WebUI not always reflects recent changes: e.g. printer on/off, drive on/off, etc. Just redraw the page, then all presented data is correct.
-- Ethernet (cable) network on a Pi4 shows instabilities -> use WiFi.
+- Ethernet (cable) network on a Pi4 shows instabilities when network uses USB <-> Ethernet adapters. If you encounter slow or even failing webpage loads use WiFi.
 
 # Checkout & Build
 
