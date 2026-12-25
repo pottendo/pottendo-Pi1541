@@ -135,9 +135,15 @@ private:
 
 		if (diskImage)
 		{
+			unsigned oldBits = bitsInTrack;
 			bitsInTrack = diskImage->BitsInTrack(ImageTrack());
 			if (!bitsInTrack)
 				bitsInTrack = 7692 << 3;	// no GCR track here (MFM disk, empty side): any length
+			// The disk keeps turning while the head steps: keep the angular
+			// position (same fraction of a rotation), not the bit number, as
+			// tracks differ in length (6200-7700 bytes).
+			if (oldBits && oldBits != bitsInTrack)
+				headBitOffset = (u32)(((u64)headBitOffset * bitsInTrack) / oldBits);
 			headBitOffset %= bitsInTrack;
 			cyclesPerBit = CYCLES_16Mhz_PER_ROTATION / (float)bitsInTrack;
 #if defined(FAST_CODE)
