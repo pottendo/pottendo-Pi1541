@@ -37,18 +37,31 @@
 			padding-left: 1rem;
 			text-align: left;
 		}
-		.menu-row {
-			display: flex;
-			flex-wrap: wrap;
-			justify-content: space-between;
-			gap: .5rem;
-		}
 		.result-table {
+			border-collapse: collapse;
 			table-layout: fixed;
+			width: 100%;
 		}
 		.result-table th,
 		.result-table td {
+			border: 0;
+			border-bottom: 1px solid #ddd;
 			overflow-wrap: anywhere;
+			padding: 4px;
+			text-align: left;
+		}
+		.result-table tr:nth-child(even) {
+			background-color: #525c5c;
+		}
+		.result-table tr:nth-child(odd) {
+			background-color: #657272;
+		}
+		.result-table tbody tr:hover {
+			background-color: #6a7575;
+		}
+		.result-table thead tr,
+		.result-table thead tr:hover {
+			background-color: #343a40;
 		}
 		.result-table th:first-child {
 			width: 13rem;
@@ -58,6 +71,17 @@
 		}
 		.status {
 			min-height: 1.5rem;
+		}
+		.pagination-row {
+			align-items: center;
+			display: flex;
+			gap: .4rem;
+			justify-content: flex-end;
+			margin: .75rem 0;
+		}
+		.pagination-position {
+			min-width: 7rem;
+			text-align: center;
 		}
 		.download-panel .list-group-item {
 			align-items: center;
@@ -74,9 +98,15 @@
 			background: #222;
 			border: 1px solid #666;
 			color: #fff;
-			max-width: 52rem;
+			height: min(85vh, 56rem);
+			max-height: calc(100vh - 2rem);
+			max-width: calc(100vw - 2rem);
+			min-height: 20rem;
+			min-width: 20rem;
+			overflow: hidden;
 			padding: 0;
-			width: calc(100% - 2rem);
+			resize: both;
+			width: calc(100vw - 2rem);
 		}
 		.preview-dialog::backdrop {
 			background: rgba(0, 0, 0, .75);
@@ -89,7 +119,7 @@
 			padding: .75rem 1rem;
 		}
 		.preview-dialog main {
-			max-height: 75vh;
+			height: calc(100% - 3.5rem);
 			overflow: auto;
 			padding: 1rem;
 		}
@@ -148,6 +178,14 @@
 			padding: .5rem;
 			white-space: nowrap;
 		}
+		.image-directory.preview-c128 {
+			background: #444;
+			color: #9ad284;
+		}
+		.image-directory.preview-cpm {
+			background: #000;
+			color: #ffa800;
+		}
 		@media (max-width: 575px) {
 			.header table {
 				display: block;
@@ -184,11 +222,42 @@
 
 		<div class="container bg-dark">
 			<br>
-			<div class="menu-row">
-				<a class="btn btn-success" href="/index.html">Upload/Manage SDCard</a>
-				<a class="btn btn-success" href="/web/web-upload.html">Alternative WebUI</a>
-			</div>
-			<hr>
+			<table style="width: 100%;">
+				<tr>
+					<td>
+						<div style="display: flex; justify-content: space-between; width: 100%;">
+							<a href="/index.html"><input type="submit" class="btn btn-success"
+									value="Upload/Manage SDCard"></a>
+							<a href="/mount-imgs.html"><input type="submit" class="btn btn-success"
+									value="Mount Images"></a>
+							<a href="/web/web-search.html"><input type="submit" class="btn btn-success"
+									style="font-weight: bold; color: black;" value="CSDb"></a>
+							<a href="/edit-config.html"><input type="submit" class="btn btn-success"
+									value="Change Config"></a>
+							<a href="/print.html"><input type="submit" class="btn btn-success"
+									value="Print"></a>
+							<a href="/update.html"><input type="submit" class="btn btn-success"
+									value="Update Pi1541"></a>
+							<a href="/logger.html"><input type="submit" class="btn btn-success"
+									value="Logging"></a>
+							<a href="/reset.html"><input type="submit" class="btn btn-success"
+									onclick="return confirmReset(event)" value="Reset Pi1541"></a>
+						</div>
+					</td>
+				</tr>
+			</table>
+			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
+			<table style="width: 100%;">
+				<tr>
+					<td>
+						<div style="display: flex; justify-content: space-between; width: 100%;">
+							<h4 style="text-align: left">Status</h4>
+							<div style="text-align: right" id="externalText">Loading...</div>
+						</div>
+					</td>
+				</tr>
+			</table>
+			<hr style="border: 1px solid rgb(155, 155, 155); margin: 8px auto;">
 
 			<form id="search-form">
 				<div class="form-row">
@@ -213,7 +282,7 @@
 
 			<div class="status" id="status" role="status" aria-live="polite"></div>
 			<div class="table-responsive">
-				<table class="table table-striped table-dark result-table" id="results-table" hidden>
+				<table class="result-table" id="results-table" hidden>
 					<thead>
 						<tr>
 							<th>Action</th>
@@ -225,6 +294,13 @@
 					</thead>
 					<tbody id="results"></tbody>
 				</table>
+			</div>
+			<div class="pagination-row" id="pagination" hidden>
+				<button class="btn btn-secondary btn-sm" id="first-page" type="button">First</button>
+				<button class="btn btn-secondary btn-sm" id="previous-page" type="button">Previous</button>
+				<span class="pagination-position" id="page-position"></span>
+				<button class="btn btn-secondary btn-sm" id="next-page" type="button">Next</button>
+				<button class="btn btn-secondary btn-sm" id="last-page" type="button">Last</button>
 			</div>
 
 			<br>
@@ -257,6 +333,10 @@
 					</aside>
 				</div>
 				<div class="mb-2" id="preview-status" role="status" aria-live="polite"></div>
+				<div class="custom-checkbox mb-2">
+					<input id="automount" type="checkbox">
+					<label for="automount">Automount after saving</label>
+				</div>
 				<h5>Downloads</h5>
 				<p class="small mb-2">Save to Pi uploads below the suggested CSDb release directory.</p>
 				<div class="list-group" id="preview-downloads"></div>

@@ -9,8 +9,12 @@
 	const mountableExtensions = /\.(d64|g64|d71|d81|t64|prg)$/i;
 	const previewExtensions = /\.(d64|g64|d71|d81|imd|nib|nbz|t64|prg)$/i;
 	const downloadCache = new Map();
+	const pageSize = 25;
+	let searchResults = [];
+	let currentPage = 1;
 
 	const elements = {
+		externalText: document.getElementById("externalText"),
 		form: document.getElementById("search-form"),
 		provider: document.getElementById("provider"),
 		providerHelp: document.getElementById("provider-help"),
@@ -19,6 +23,12 @@
 		status: document.getElementById("status"),
 		resultsTable: document.getElementById("results-table"),
 		results: document.getElementById("results"),
+		pagination: document.getElementById("pagination"),
+		firstPage: document.getElementById("first-page"),
+		previousPage: document.getElementById("previous-page"),
+		nextPage: document.getElementById("next-page"),
+		lastPage: document.getElementById("last-page"),
+		pagePosition: document.getElementById("page-position"),
 		previewDialog: document.getElementById("preview-dialog"),
 		previewClose: document.getElementById("preview-close"),
 		previewTitle: document.getElementById("preview-title"),
@@ -29,14 +39,21 @@
 		previewArchive: document.getElementById("preview-archive"),
 		previewDirectory: document.getElementById("preview-directory"),
 		previewDownloads: document.getElementById("preview-downloads"),
-		previewStatus: document.getElementById("preview-status")
+		previewStatus: document.getElementById("preview-status"),
+		automount: document.getElementById("automount")
+	};
+
+	window.confirmReset = event => {
+		if (confirm("Are you sure?")) return true;
+		event.preventDefault();
+		return false;
 	};
 
 	const providers = {
 		csdb: {
 			name: "CSDb",
 			help: "Search the Commodore 64 Scene Database for releases and show its download links.",
-			searchUrl: query => "https://csdb.dk/search/?seinsel=releases&search=" + encodeURIComponent(query),
+			searchUrl: query => "https://csdb.dk/search/?seinsel=releases&search=" + encodeURIComponent(query) + "&all=1",
 			search: async query => parseCsdbResults(await fetchText(providers.csdb.searchUrl(query))),
 			details: async result => parseCsdbRelease(await fetchText(result.url), result)
 		}
@@ -179,8 +196,22 @@
 	}
 
 	function renderResults(results) {
+		searchResults = results;
+		currentPage = 1;
+		renderCurrentPage();
+	}
+
+	function renderCurrentPage() {
+		const pageCount = Math.ceil(searchResults.length / pageSize);
+		const results = searchResults.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 		elements.results.replaceChildren();
 		elements.resultsTable.hidden = results.length === 0;
+		elements.pagination.hidden = pageCount <= 1;
+		elements.firstPage.disabled = currentPage === 1;
+		elements.previousPage.disabled = currentPage === 1;
+		elements.nextPage.disabled = currentPage === pageCount;
+		elements.lastPage.disabled = currentPage === pageCount;
+		elements.pagePosition.textContent = "Page " + currentPage + " of " + pageCount;
 
 		results.forEach(result => {
 			const row = document.createElement("tr");
@@ -209,6 +240,17 @@
 		});
 	}
 
+	function setPage(page) {
+		const pageCount = Math.max(1, Math.ceil(searchResults.length / pageSize));
+		currentPage = Math.min(pageCount, Math.max(1, page));
+		renderCurrentPage();
+		const first = (currentPage - 1) * pageSize + 1;
+		const last = Math.min(currentPage * pageSize, searchResults.length);
+		setStatus("Results " + first + "-" + last + " of " + searchResults.length + " from "
+			+ providers[elements.provider.value].name + ".");
+		elements.resultsTable.scrollIntoView({ behavior: "smooth", block: "start" });
+	}
+
 	async function showDownloads(result) {
 		const provider = providers[elements.provider.value];
 		elements.previewTitle.textContent = "Release details";
@@ -219,6 +261,7 @@
 		elements.previewArchive.replaceChildren();
 		elements.previewArchiveStatus.textContent = "No archive selected.";
 		elements.previewDirectory.textContent = "Select a disk image to preview.";
+		setPreviewStyle("");
 		elements.previewDownloads.replaceChildren();
 		elements.previewDialog.showModal();
 		try {
@@ -358,16 +401,25 @@
 				setPreviewStatus("Saving " + extractedFile.filename + " (" + (index + 1) + "/" + files.length + ")...");
 				await uploadToPi(installPath.subdirPath, extractedFile);
 			}
+			const isArchive = /\.zip$/i.test(file.filename);
 			const diskImages = files.map(file => file.filename).filter(filename => mountableExtensions.test(filename));
-			if (diskImages.length > 1) {
+			if (diskImages.length && (diskImages.length > 1 || isArchive)) {
 				setPreviewStatus("Creating _autoswap.lst...");
 				await uploadToPi(installPath.subdirPath, {
 					filename: "_autoswap.lst",
 					blob: new Blob([diskImages.concat("dos1541").join("\n")], { type: "text/plain" })
 				});
 			}
+			const mountFile = isArchive
+				? (diskImages.length ? "_autoswap.lst" : null)
+				: files.find(saved => previewExtensions.test(saved.filename))?.filename;
+			if (elements.automount.checked && mountFile) {
+				setPreviewStatus("Mounting " + mountFile + "...");
+				await mountFromPi(installPath.subdirPath + "/" + mountFile);
+			}
 			setPreviewStatus("Saved " + files.length + " file" + (files.length === 1 ? "" : "s")
-				+ " to SD:/1541" + installPath.subdirPath);
+				+ " to SD:/1541" + installPath.subdirPath
+				+ (elements.automount.checked && mountFile ? " and mounted " + mountFile : ""));
 		} catch (error) {
 			setPreviewStatus("Save failed: " + error.message, "danger");
 		} finally {
@@ -448,6 +500,7 @@
 	}
 
 	async function previewImage(file) {
+		setPreviewStyle(file.filename);
 		const form = new FormData();
 		form.append("diskimage", new File([file.blob], file.filename), file.filename);
 		const response = await fetch("/web/image-preview.html", { method: "POST", body: form });
@@ -455,6 +508,15 @@
 			throw new Error("Pi1541 cannot preview " + file.filename + " (HTTP " + response.status + ")");
 		}
 		elements.previewDirectory.innerHTML = await response.text();
+	}
+
+	function setPreviewStyle(filename) {
+		elements.previewDirectory.classList.remove("preview-c128", "preview-cpm");
+		if (/\.d71$/i.test(filename)) {
+			elements.previewDirectory.classList.add("preview-c128");
+		} else if (/\.imd$/i.test(filename)) {
+			elements.previewDirectory.classList.add("preview-cpm");
+		}
 	}
 
 	async function readZipEntries(blob) {
@@ -570,8 +632,20 @@
 		if (!response.ok) {
 			throw new Error("Pi1541 rejected " + file.filename + " (HTTP " + response.status + ")");
 		}
-		const failure = body.match(/(?:invalid filetype|file operation failed|failed to write|failed[^<]*)/i);
+		const uploadMessage = body.split("<script", 1)[0];
+		const failure = uploadMessage.match(/(?:invalid filetype|file operation failed|Failed to write)/i);
 		if (failure) throw new Error("Pi1541 could not save " + file.filename + ": " + failure[0]);
+		if (!/successfully wrote/i.test(uploadMessage)) {
+			throw new Error("Pi1541 did not confirm saving " + file.filename);
+		}
+	}
+
+	async function mountFromPi(path) {
+		const response = await fetch("/mount-imgs.html?[MOUNT]&" + encodeURIComponent(path));
+		const body = await response.text();
+		if (!response.ok) throw new Error("Pi1541 rejected mount request (HTTP " + response.status + ")");
+		const failure = body.split("<script", 1)[0].match(/Failed to|Refusing to|No Image selected|Unknown image type/i);
+		if (failure) throw new Error("Pi1541 could not mount " + path + ": " + failure[0]);
 	}
 
 	function showSearchError(error, provider) {
@@ -583,6 +657,9 @@
 		elements.providerHelp.textContent = provider.help;
 		elements.results.replaceChildren();
 		elements.resultsTable.hidden = true;
+		elements.pagination.hidden = true;
+		searchResults = [];
+		currentPage = 1;
 		if (elements.previewDialog.open) elements.previewDialog.close();
 		setStatus("Ready to search " + provider.name + ".");
 	}
@@ -598,7 +675,10 @@
 		try {
 			const results = await provider.search(query);
 			renderResults(results);
-			setStatus(results.length + " result" + (results.length === 1 ? "" : "s") + " from " + provider.name + ".",
+			const shown = Math.min(pageSize, results.length);
+			setStatus(results.length > pageSize
+				? "Results 1-" + shown + " of " + results.length + " from " + provider.name + "."
+				: results.length + " result" + (results.length === 1 ? "" : "s") + " from " + provider.name + ".",
 				results.length ? null : "warning");
 		} catch (error) {
 			renderResults([]);
@@ -610,9 +690,36 @@
 	});
 
 	elements.provider.addEventListener("change", updateProvider);
+	elements.firstPage.addEventListener("click", () => setPage(1));
+	elements.previousPage.addEventListener("click", () => setPage(currentPage - 1));
+	elements.nextPage.addEventListener("click", () => setPage(currentPage + 1));
+	elements.lastPage.addEventListener("click", () => setPage(Math.ceil(searchResults.length / pageSize)));
 	elements.previewClose.addEventListener("click", () => elements.previewDialog.close());
-	elements.previewDialog.addEventListener("click", event => {
-		if (event.target === elements.previewDialog) elements.previewDialog.close();
+	let previewPointerDownOutside = false;
+	elements.previewDialog.addEventListener("pointerdown", event => {
+		const bounds = elements.previewDialog.getBoundingClientRect();
+		previewPointerDownOutside = event.target === elements.previewDialog &&
+			(event.clientX < bounds.left || event.clientX > bounds.right ||
+			event.clientY < bounds.top || event.clientY > bounds.bottom);
+	});
+	elements.previewDialog.addEventListener("pointerup", event => {
+		const startedOutside = previewPointerDownOutside;
+		previewPointerDownOutside = false;
+		if (!startedOutside || event.target !== elements.previewDialog) return;
+		const bounds = elements.previewDialog.getBoundingClientRect();
+		const outside = event.clientX < bounds.left || event.clientX > bounds.right ||
+			event.clientY < bounds.top || event.clientY > bounds.bottom;
+		if (outside) elements.previewDialog.close();
 	});
 	updateProvider();
+	fetch("/pistats.html")
+		.then(response => {
+			if (!response.ok) throw new Error("Network error");
+			return response.text();
+		})
+		.then(html => elements.externalText.innerHTML = html)
+		.catch(error => {
+			elements.externalText.textContent = "Failed to load content.";
+			console.error(error);
+		});
 }());

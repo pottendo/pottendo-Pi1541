@@ -1456,9 +1456,15 @@ THTTPStatus CWebServer::pi1541_proxy_html(string &url, u8 *pBuffer, unsigned *pL
 		if (!eol) break;
 		size_t len = eol - line;
 		if (len == 0) break;
-		if (strncasecmp(line, "Content-Length:", strlen("Content-Length:")) != 0 &&
-		    strncasecmp(line, "Transfer-Encoding:", strlen("Transfer-Encoding:")) != 0 &&
-		    strncasecmp(line, "Connection:", strlen("Connection:")) != 0)
+		bool allowed = strncasecmp(line, "Content-Type:", strlen("Content-Type:")) == 0 ||
+			strncasecmp(line, "Content-Disposition:", strlen("Content-Disposition:")) == 0 ||
+			strncasecmp(line, "Content-Language:", strlen("Content-Language:")) == 0 ||
+			strncasecmp(line, "Cache-Control:", strlen("Cache-Control:")) == 0 ||
+			strncasecmp(line, "Pragma:", strlen("Pragma:")) == 0 ||
+			strncasecmp(line, "Expires:", strlen("Expires:")) == 0 ||
+			strncasecmp(line, "Last-Modified:", strlen("Last-Modified:")) == 0 ||
+			strncasecmp(line, "ETag:", strlen("ETag:")) == 0;
+		if (allowed)
 		{
 			if (off + len + 2 > sizeof(m_proxyHeader) - 256)
 				break;
