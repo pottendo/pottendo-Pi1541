@@ -62,18 +62,19 @@ A web-server has been added which features the WebUI:
   - mount images, LST files
   - image content preview, including Commodore DOS and C128 CP/M D71, and D81 images; IMD previews support FAT12 DOS and assume Kaypro II/IV CP/M layouts when their geometry and directory match (other formats may share that geometry)
   - image preview
+- CSDb search, download and install menu
 - Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators, credits to @Firelight
 - Support edit of _options.txt_, _config.txt_ and _.LST_ files
+- Some parameters can be chung during runtime via WebUI: Drive enables, Drive ID, etc.
 - Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
 - View & Download log-messages
-- Show DeviceID in stats
 - Easier handling for switching device IDs and ROMs via long-press of BACK and INSERT (in IEC Emulation mode)
 - Toggle network via long-press ENTER (in IEC Emulation mode)
 - Reboot of Pi1541
 - Support firmware update from USB (untested!)
 - LCD Display SSD1306, SH1107 (128x128 pixel resolution)
 - IEC command fix for partition parsing, credits to RetroNynjah
-- Improved rotary support - Credits to hgryska
+- Improved rotary support - Credits to @hgryska
 - Configure web-memory profile (see new options below)
 - Minor changes: remove debuglogs
 - Bugfixes: navigate dirs with spaces in names over several levels, proper filename for PRG when mounted
@@ -87,6 +88,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 1
+- Fix fetch proxy bugs/crashes
 - CSDb search menu, AI assisted code based on @skyie's alternativ GUI code, credits to @skyie
 - Improved/fixed m8520 emulator (fixes colour_spectrum demo on D71/D81), credits to @Firelight
 - Fix CMD-HD partition preview for images with some empty partitions
@@ -430,6 +432,14 @@ useDHCP = 1 // get network config automatically, else set to '0' and define stat
     <td valign="top">Updates of Pi1541 kernel images require the correct filename, which must match the Pi model and the <code>kernel=...</code> line in <code>config.txt</code>. Once the filename is correct, files are overwritten on the SD card; no backup is made.</td>
     <td valign="top">Log output of boot and recent debug messages. Controlled via <code>cmdline.txt</code> → <code>loglevel = 4</code>.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/csdb-1.png" alt="CSDb search menu"></td>
+    <td width="50%" valign="top"><img src="docs/csdb-2.png" alt="Download/Install dialog"></td>
+  </tr>
+  <tr>
+    <td valign="top">CSDb search menu</td>
+    <td valign="top">Preview, download & install directly from CSDb on the SDCard. You can select automounting if desired.</td>
+  </tr>
 </table>
 
 # Know Bugs
@@ -655,24 +665,24 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 
 # Credits
 <!-- BEGIN INCLUDE: src/webcontent/credits-content.html -->
-<table class="table table-dark table-striped" style="width: 100%;">
+<table class="table table-dark table-striped" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
 	<thead>
 		<tr>
-			<th style="width: 8rem;"></th>
+			<th style="width: 8rem; background: #000 !important;"></th>
 			<th>Name</th>
 			<th>Contribution</th>
 			<th>Reference</th>
 		</tr>
 	</thead>
 	<tbody>
-		<tr><td rowspan="11" style="position: relative; width: 8rem; overflow: hidden;"><img src="/pi1541-logo.png" alt="Pi1541" style="position: absolute; left: 50%; top: 50%; width: 42rem; height: auto; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center;" /></td><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
+		<tr><td rowspan="11" style="position: relative; width: 8rem; padding: 0; overflow: hidden; background: #000 !important;"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;"><img src="src/webcontent/pi1541-logo.png" alt="Pi1541" style="width: 42rem; max-width: none; height: auto; transform: rotate(-90deg); transform-origin: center;" /></div></td><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
 		<tr><td>Scott Hutter</td><td>PiCMD-HD Emulator</td><td>@xlar54 <a href="https://github.com/xlar54/PiCMD">PiCMD</a></td></tr>
 		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@F1relight</td></tr>
 		<tr><td>Rene Stange, Stephan Mühlstrasser</td><td>circle, circle-stdlib Pi baremetal environment</td><td><a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a></td></tr>
 		<tr><td>VICE project</td><td>Inspiration and printer drivers</td><td><a href="https://sourceforge.net/projects/vice-emu/">VICE</a></td></tr>
 		<tr><td>1541ultimate</td><td>Printer drivers</td><td><a href="https://github.com/GideonZ/1541ultimate">1541ultimate</a></td></tr>
 		<tr><td>@znarF, @svOlli</td><td>HW donation</td><td>F64 members</td></tr>
-		<tr><td>@skie</td><td>Alternative GUI inspiration for CSDb search, used to feed into AI as starting point</td><td>F64 member</td></tr>
+		<tr><td>@skyie</td><td>Alternative GUI inspiration for CSDb search, used to feed into AI as starting point</td><td>F64 member</td></tr>
 		<tr><td>@hgryska, @RetroNynjah, @Bobbel</td><td>some code contributions</td><td>F64 members</td></tr>
 		<tr><td>Claude, MAI Code 2 and other AI models</td><td>AI enabled us to fix the very subtle timing issues, improve overall emulator accuracy, supported in merging printer drivers and CSDb search menu</td><td></td></tr>
 		<tr><td>pottendo</td><td>everything else</td><td><a href="https://github.com/pottendo/pottendo-Pi1541">pottendo-Pi1541</a></td></tr>

@@ -449,7 +449,7 @@ index 29aec901..22080b99 100644
  
  	return HTTPOK;
 diff --git a/lib/net/httpdaemon.cpp b/lib/net/httpdaemon.cpp
-index e9a5a458..d19d2607 100644
+index e9a5a458..656b9724 100644
 --- a/lib/net/httpdaemon.cpp
 +++ b/lib/net/httpdaemon.cpp
 @@ -96,6 +96,8 @@ void CHTTPDaemon::Run (void)
@@ -499,7 +499,7 @@ index e9a5a458..d19d2607 100644
 +	}
 +	else
 +	{
-+	    mylog("%s: sending alternative header: %s", __FUNCTION__, pHeader);
++	    //mylog("%s: sending alternative header: %s", __FUNCTION__, pHeader);
 +	    Header = CString(pHeader);
 +	}
  
