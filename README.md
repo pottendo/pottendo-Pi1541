@@ -675,7 +675,7 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 		</tr>
 	</thead>
 	<tbody>
-		<tr><td rowspan="11" style="position: relative; width: 8rem; padding: 0; overflow: hidden; background: #000 !important;"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;"><img src="src/webcontent/pi1541-logo.png" alt="Pi1541" style="width: 42rem; max-width: none; height: auto; transform: rotate(-90deg); transform-origin: center;" /></div></td><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
+		<tr><td rowspan="11" style="position: relative; width: 8rem; padding: 0; overflow: hidden; background: #000 !important;"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;"><img src="src/webcontent/pi1541-logo.png" alt="Pi1541" onload="this.style.width = Math.min(this.parentElement.clientHeight, this.parentElement.clientWidth * this.naturalWidth / this.naturalHeight) + 'px';" style="width: 42rem; max-width: none; height: auto; transform: rotate(-90deg); transform-origin: center;" /></div></td><td>Steve White</td><td>Original creator of Pi1541</td><td><a href="https://cbm-pi1541.firebaseapp.com/">Pi1541</a> and <a href="https://github.com/pi1541/Pi1541">Pi1541-github</a></td></tr>
 		<tr><td>Scott Hutter</td><td>PiCMD-HD Emulator</td><td>@xlar54 <a href="https://github.com/xlar54/PiCMD">PiCMD</a></td></tr>
 		<tr><td>Firelight</td><td>Pi1571 Emulator, various emulator improvements</td><td>@F1relight</td></tr>
 		<tr><td>Rene Stange, Stephan Mühlstrasser</td><td>circle, circle-stdlib Pi baremetal environment</td><td><a href="https://github.com/smuehlst/circle-stdlib">circle-stdlib</a></td></tr>
@@ -693,6 +693,8 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 # Disclaimer
 
 **Due to some unlikely, unexpected circumstances (e.g. overheating), you may damage your beloved devices (Raspberry Pi, Retro machines, Floppy Drives, C64s, VIC20s, C128s, SDCards, USBSticks, etc) by using this software. I do not take any responsibility, so use at your own risk!**
+
+Some parts of pottendo-Pi1541 have been assisted by AI generative coding. The WebUI provides flyouts over the respective menus.
 
 Circle based Pi1541 is distributed in the hope that it will be useful,
 WITHOUT ANY WARRANTY; without even the implied warranty of

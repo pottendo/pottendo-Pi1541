@@ -81,8 +81,8 @@ EXIT_TYPE EmulateCMDHD(FileBrowser* fileBrowser);
 
 static unsigned ctb, cta;
 
-unsigned versionMajor = 1;
-unsigned versionMinor = 25;
+unsigned versionMajor = 3;
+unsigned versionMinor = 1;
 #if defined (__CIRCLE__)
 #define CV "c"
 #else
