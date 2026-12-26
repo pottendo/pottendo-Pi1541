@@ -427,7 +427,7 @@ void CKernel::log(const char *fmt, ...)
     va_list args;
     va_start(args, fmt);
     vsnprintf(t, 2048, fmt, args);
-	mLogger.Write("pi1541", LogNotice, t);
+	mLogger.Write("pi1541", LogNotice, "%s", t);
 	va_end(args);
 }
 

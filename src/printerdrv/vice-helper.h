@@ -1,5 +1,5 @@
 /*
- * vice-drv.c - Standalone printer-driver demonstration.
+ * vice-helper.h - Standalone printer-driver demonstration.
  *
  * This file is part of pottendo-Pi1541
  * See README for copyright notice.

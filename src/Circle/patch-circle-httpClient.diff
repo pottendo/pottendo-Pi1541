@@ -1,5 +1,5 @@
 diff --git a/include/circle-mbedtls/httpclient.h b/include/circle-mbedtls/httpclient.h
-index f1dbfc8..28cf9ee 100644
+index f1dbfc8..243891f 100644
 --- a/include/circle-mbedtls/httpclient.h
 +++ b/include/circle-mbedtls/httpclient.h
 @@ -41,7 +41,9 @@ public:
@@ -8,8 +8,8 @@ index f1dbfc8..28cf9ee 100644
  			 u8	    *pBuffer,			// content will be returned here
 -			 unsigned   *pLength);			// in: buffer size, out: content length
 +			 unsigned   *pLength,                   // in: buffer size, out: content length
-+			 u8* pHeader = 0,
-+			 unsigned *pHLen = 0);
++			 u8 *pHeader = 0,
++			 unsigned *pHLen = 0);		// in: header buffer size, out: captured length
  
  	THTTPStatus Post (const char *pPath,			// "/file[?name=value[&name=value...]]"
  			  u8	     *pBuffer,			// content will be returned here
@@ -19,13 +19,19 @@ index f1dbfc8..28cf9ee 100644
  			     unsigned		*pLength,	// in: buffer size, out: content length
 -			     const char		*pFormData = 0);// form data for POST or 0
 +			     const char		*pFormData = 0, // form data for POST or 0
-+			     u8* pHeader = 0, // header content will be returned here
-+			     unsigned *pHLen = 0); // len allocated for header content
++			     u8 *pHeader = 0,		// header content will be returned here
++			     unsigned *pHLen = 0);	// in: buffer size, out: captured length
  
  private:
  	CTLSSimpleSupport *m_pTLSSupport;
+diff --git a/libs/circle b/libs/circle
+--- a/libs/circle
++++ b/libs/circle
+@@ -1 +1 @@
+-Subproject commit 7a81e1b480fe7d19fc1fc695b89bff0a0848f44b
++Subproject commit 7a81e1b480fe7d19fc1fc695b89bff0a0848f44b-dirty
 diff --git a/src/circle-mbedtls/httpclient.cpp b/src/circle-mbedtls/httpclient.cpp
-index 1cd6657..e066737 100644
+index 1cd6657..46c4131 100644
 --- a/src/circle-mbedtls/httpclient.cpp
 +++ b/src/circle-mbedtls/httpclient.cpp
 @@ -24,7 +24,8 @@
@@ -51,7 +57,7 @@ index 1cd6657..e066737 100644
  }
  
  THTTPStatus CHTTPClient::Post (const char *pPath, u8 *pBuffer, unsigned *pLength, const char *pFormData)
-@@ -67,7 +69,9 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+@@ -67,11 +69,28 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
  				  const char	     *pPath,
  				  u8		     *pBuffer,
  				  unsigned	     *pLength,
@@ -62,70 +68,211 @@ index 1cd6657..e066737 100644
  {
  	// connect to server
  	assert (m_pTLSSupport != 0);
-@@ -170,9 +174,12 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 	assert (m_pSocket == 0);
++	assert (pLength != 0);
++	assert (pBuffer != 0 || *pLength == 0);
++
++	const unsigned nBufferCapacity = *pLength;
++	*pLength = 0;
++
++	const unsigned nHeaderCapacity = pHeader != 0 && pHLen != 0 ? *pHLen : 0;
++	if (pHeader != 0 && nHeaderCapacity > 0)
++	{
++		pHeader[0] = '\0';
++	}
++	if (pHLen != 0)
++	{
++		*pHLen = 0;
++	}
+ 
+ 	if (!m_bUseSSL)
+ 	{
+@@ -165,16 +184,17 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 
+ 	// receive HTTP response and parse it
+ 	unsigned nState = 0;
+-	unsigned nLine = 0;
+ 	unsigned nChar = 0;
  	unsigned nLength = 0;
++	unsigned nHeaderLength = 0;
  	boolean bChunked = FALSE;
  	unsigned long ulBytes = 0;
-+	unsigned ulHLen = 0;
  
  	char Buffer[FRAME_BUFFER_SIZE];
  	char Line[HTTP_MAX_REQUEST_LINE];
 +	char Line0[HTTP_MAX_REQUEST_LINE];
 +	Line0[0] = '\0';
  	int nResult;
- 	char *pSavePtr;
+-	char *pSavePtr;
  
-@@ -195,13 +202,44 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
- 				{
- 					if (nChar == 0)		// empty line is end of header
+ 	while (   nState < 5
+ 	       && (nResult = m_pSocket->Receive (Buffer, sizeof Buffer, 0)) > 0)
+@@ -197,46 +217,91 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
  					{
-+					    char *pToken;
  						nState = bChunked ? 2 : 1;
  						nChar = 0;
-+						*pHLen = strlen((const char *)pHeader);
-+						//mylog("%s: first line = '%s'", __FUNCTION__, Line0);
-+						if (   (pToken = strtok_r ((char *) Line0, "/", &pSavePtr)) == 0
-+						    || strcmp (pToken, "HTTP") != 0
-+						    || (pToken = strtok_r (0, " ", &pSavePtr)) == 0
-+						    || (pToken = strtok_r (0, " ", &pSavePtr)) == 0
-+						    || strcmp (pToken, "200") != 0)
++						char *pStatus = strchr (Line0, ' ');
++						if (   strncmp (Line0, "HTTP/", 5) != 0
++						    || pStatus == 0)
 +						{
-+						    char *pEnd;
-+						    unsigned long ulStatus;
-+						    ulStatus = strtoul (pToken, &pEnd, 10);
-+						    if (   pEnd != 0
-+							   && *pEnd != '\0')
-+						    {
-+							ulStatus = HTTPInvalidResponseCode;
-+						    }
-+						    
-+						    delete m_pSocket;
-+						    m_pSocket = 0;
-+						    //mylog("%s: sending back %d", __FUNCTION__, ulStatus);
-+						    return (THTTPStatus) ulStatus;
++							delete m_pSocket;
++							m_pSocket = 0;
++
++							return HTTPInvalidResponseCode;
++						}
++
++						while (*++pStatus == ' ');
++
++						char *pEnd;
++						unsigned long ulStatus = strtoul (pStatus, &pEnd, 10);
++						if (   pEnd == pStatus
++						    || (pEnd - pStatus) != 3
++						    || (*pEnd != ' ' && *pEnd != '\0'))
++						{
++							delete m_pSocket;
++							m_pSocket = 0;
++
++							return HTTPInvalidResponseCode;
++						}
++
++						if (ulStatus != HTTPOK)
++						{
++							delete m_pSocket;
++							m_pSocket = 0;
++
++							return (THTTPStatus) ulStatus;
 +						}
  					}
  					else
  					{
-+					    ulHLen += strlen(Line) + 2;
-+					    if ((*pHLen) > ulHLen)
-+					    {
-+						strcat((char *)pHeader, Line);
-+						strcat((char *)pHeader, "\r\n");
-+					    }
-+					    
- 						if (nLine++ == 0)	// first line?
--						{
-+						    strcat(Line0, Line); // save first Line
-+#if 0						    
- 							// "HTTP/1.x 200 OK" expected
- 							char *pToken;
- 							if (   (pToken = strtok_r (Line, "/", &pSavePtr)) == 0
-@@ -226,6 +264,7 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+-						if (nLine++ == 0)	// first line?
++						const unsigned nLineLength = strlen (Line);
++						const unsigned nRequired = nLineLength + 2;
++						if (   pHeader != 0
++						    && nHeaderCapacity > nHeaderLength
++						    && nRequired < nHeaderCapacity - nHeaderLength)
+ 						{
+-							// "HTTP/1.x 200 OK" expected
+-							char *pToken;
+-							if (   (pToken = strtok_r (Line, "/", &pSavePtr)) == 0
+-							    || strcmp (pToken, "HTTP") != 0
+-							    || (pToken = strtok_r (0, " ", &pSavePtr)) == 0
+-							    || (pToken = strtok_r (0, " ", &pSavePtr)) == 0
+-							    || strcmp (pToken, "200") != 0)
++							memcpy (pHeader + nHeaderLength, Line, nLineLength);
++							pHeader[nHeaderLength + nLineLength] = '\r';
++							pHeader[nHeaderLength + nLineLength + 1] = '\n';
++							pHeader[nHeaderLength + nRequired] = '\0';
++							nHeaderLength += nRequired;
++							if (pHLen != 0)
+ 							{
+-								char *pEnd;
+-								unsigned long ulStatus;
+-								ulStatus = strtoul (pToken, &pEnd, 10);
+-								if (   pEnd != 0
+-								    && *pEnd != '\0')
+-								{
+-									ulStatus = HTTPInvalidResponseCode;
+-								}
+-
+-								delete m_pSocket;
+-								m_pSocket = 0;
+-
+-								return (THTTPStatus) ulStatus;
++								*pHLen = nHeaderLength;
  							}
  						}
++
++						if (Line0[0] == '\0')
++						{
++							strncpy (Line0, Line, sizeof Line0 - 1);
++							Line0[sizeof Line0 - 1] = '\0';
++						}
  						else
-+#endif						    
  						{
  							// check for transfer encoding option
- 							char *pToken = strtok_r (Line, ": ", &pSavePtr);
+-							char *pToken = strtok_r (Line, ": ", &pSavePtr);
+-							if (   pToken != 0
+-							    && strcasecmp (pToken, "Transfer-Encoding") == 0)
++							if (strncasecmp (Line, "Transfer-Encoding:", 18) == 0)
+ 							{
+-								pToken = strtok_r (0, " ", &pSavePtr);
+-								if (pToken != 0
+-								    && strcasecmp (pToken, "chunked") == 0)
++								const char *pEncoding = Line + 18;
++								while (*pEncoding != '\0')
+ 								{
+-									bChunked = TRUE;
++									while (*pEncoding == ' ' || *pEncoding == '\t')
++									{
++										pEncoding++;
++									}
++
++									const char *pComma = strchr (pEncoding, ',');
++									const char *pEncodingEnd = pComma != 0 ? pComma : pEncoding + strlen (pEncoding);
++									while (   pEncodingEnd > pEncoding
++									       && (pEncodingEnd[-1] == ' ' || pEncodingEnd[-1] == '\t'))
++									{
++										pEncodingEnd--;
++									}
++
++									if (   pEncodingEnd - pEncoding == 7
++									    && strncasecmp (pEncoding, "chunked", 7) == 0)
++									{
++										bChunked = TRUE;
++										break;
++									}
++
++									pEncoding = pComma != 0 ? pComma + 1 : pEncodingEnd;
+ 								}
+ 							}
+ 						}
+@@ -256,9 +321,9 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 				break;
+ 
+ 			case 1:				// non-chunked data: simply copy it
+-				assert (pLength != 0);
+-				if (nLength >= *pLength)
++				if (nLength >= nBufferCapacity)
+ 				{
++					*pLength = nLength;
+ 					delete m_pSocket;
+ 					m_pSocket = 0;
+ 
+@@ -278,9 +343,12 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 				if (chChar == '\n')	// end of header?
+ 				{
+ 					char *pEnd;
+-					ulBytes = strtoul (Line, &pEnd, 16);	// convert chunk length
+-					if (   pEnd != 0
+-					    && *pEnd != '\0')
++					ulBytes = strtoul (Line, &pEnd, 16);
++					if (   pEnd == Line
++					    || (   *pEnd != '\0'
++						&& *pEnd != ';'
++						&& *pEnd != ' '
++						&& *pEnd != '\t'))
+ 					{
+ 						delete m_pSocket;
+ 						m_pSocket = 0;
+@@ -302,9 +370,9 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 				break;
+ 
+ 			case 3:				// chunk data: copy ulBytes
+-				assert (pLength != 0);
+-				if (nLength >= *pLength)
++				if (nLength >= nBufferCapacity)
+ 				{
++					*pLength = nLength;
+ 					delete m_pSocket;
+ 					m_pSocket = 0;
+ 
+@@ -355,7 +423,7 @@ THTTPStatus CHTTPClient::Request (THTTPRequestMethod  Method,
+ 	m_pSocket = 0;
+ 
+ 	assert (pLength != 0);
+-	assert (nLength <= *pLength);
++	assert (nLength <= nBufferCapacity);
+ 	*pLength = nLength;
+ 
+ 	return HTTPOK;

@@ -1404,7 +1404,7 @@ CircleMbedTLS::THTTPStatus CWebServer::proxy_fetch(string &url, u8 *pBuffer, uns
 	else if (respHdrCap > 0)
 		pRespHeader[respHdrCap - 1] = '\0';
 	DEBUG_LOG("%s: GET returned status=%d, body length=%u, header length=%u", __FUNCTION__, status, *pLength, *pRespHLen);
-	DEBUG_LOG("%s: response headers:\n%s", __FUNCTION__, (const char *)pRespHeader);
+	//DEBUG_LOG("%s: response headers:\n%s", __FUNCTION__, (const char *)pRespHeader);
 	return status;
 }
 
@@ -1414,6 +1414,7 @@ THTTPStatus CWebServer::pi1541_proxy_html(string &url, u8 *pBuffer, unsigned *pL
 	assert(pLength != 0);
 	assert(ppContentType != 0);
 
+	unsigned bodyCapacity = *pLength;
 	unsigned respHLen = sizeof(m_respHeader);
 	CircleMbedTLS::THTTPStatus status = proxy_fetch(url, pBuffer, pLength, m_respHeader, &respHLen);
 
@@ -1424,12 +1425,15 @@ THTTPStatus CWebServer::pi1541_proxy_html(string &url, u8 *pBuffer, unsigned *pL
 		char *loc = strstr((char*)m_respHeader, "Location:");
 		if (!loc) loc = strstr((char*)m_respHeader, "location:");
 		if (!loc) break;
-		loc += strlen("Location:");
-		while (*loc == ' ') loc++;
 		char *eol = strstr(loc, "\r\n");
 		if (!eol) break;
+		*eol = '\0'; // Temporarily terminate the line for easier processing
+		DEBUG_LOG("%s: found redirect header: '%s'", __FUNCTION__, loc);
+		loc += strlen("Location:");
+		while (*loc == ' ') loc++;
 
 		string newUrl(loc, eol - loc);
+		DEBUG_LOG("%s: found redirect URL: '%s'", __FUNCTION__, newUrl.c_str());
 		if (newUrl.find("://") == string::npos)
 		{
 			size_t urlst = url.find("//");
@@ -1439,9 +1443,10 @@ THTTPStatus CWebServer::pi1541_proxy_html(string &url, u8 *pBuffer, unsigned *pL
 				newUrl = "/" + newUrl;
 			newUrl = base + newUrl;
 		}
-		DEBUG_LOG("%s: following redirect %u -> %s", __FUNCTION__, (unsigned)status, newUrl.c_str());
+		//DEBUG_LOG("%s: following redirect %u -> %s", __FUNCTION__, (unsigned)status, urlEncode(newUrl).c_str());
 		url = newUrl;
 		respHLen = sizeof(m_respHeader);
+		*pLength = bodyCapacity;
 		status = proxy_fetch(url, pBuffer, pLength, m_respHeader, &respHLen);
 	}
 
