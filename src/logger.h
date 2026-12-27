@@ -21,7 +21,7 @@ private:
     std::list<logger_entry_t> bootlogs;
     void consolidate(std::list<logger_entry_t> &l, std::string &m, bool html = true);
 public:
-    logger_t(size_t length = 1000, int boot = 4);
+    logger_t(size_t length = 1000, int boot = 3);   // 3: 3 cores to finish booting
     ~logger_t() = default;
     void log(const char *message, const char* t = nullptr);
     void finished_booting(const char *func);
