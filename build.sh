@@ -214,6 +214,7 @@ EOF
     wget https://sourceforge.net/p/vice-emu/code/HEAD/tree/trunk/vice/data/C64/chargen-906143-02.bin?format=raw -O chargen
 
     # fetch CMD disks
+    rm -f ${RELEASE}/1541/cmdhd-geos-utils.d64 ${RELEASE}/1541/cmd-hd-tools.d64
     wget https://commodore.software/downloads/send/94-cmd-hard-drive/8017-cmd-hard-drive-geos-utilities -O /tmp/_x.zip
     unzip /tmp/_x.zip -d ${RELEASE}/1541
     rm /tmp/_x.zip

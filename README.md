@@ -694,7 +694,7 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 
 **Due to some unlikely, unexpected circumstances (e.g. overheating), you may damage your beloved devices (Raspberry Pi, Retro machines, Floppy Drives, C64s, VIC20s, C128s, SDCards, USBSticks, etc) by using this software. I do not take any responsibility, so use at your own risk!**
 
-Some parts of pottendo-Pi1541 have been assisted by AI generative coding. The WebUI provides flyouts over the respective menus.
+Some parts of pottendo-Pi1541 have been assisted by AI generative coding. The WebUI provides flyouts over the respective menus to identify those parts where substantial AI contribution can be found. AI models were used to analyse an fix the subtle timing issues of the emulation, most noticably around burst-mode, 1571 emulation and JiffyDOS support in IEC emulation. Without this assistance these issues would not be fixed ... at least not by the current contributors to this project. This is not marked explicitly, as the code contribution is comparably small - but essential to improve the emulation quality.
 
 Circle based Pi1541 is distributed in the hope that it will be useful,
 WITHOUT ANY WARRANTY; without even the implied warranty of
