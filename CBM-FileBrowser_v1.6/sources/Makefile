@@ -16,7 +16,7 @@ d64: c1541 $(PROGS)
 	c1541 CBM-FileBrowser.d64 -write fb64dtv.prg fb64dtv
 	c1541 CBM-FileBrowser.d64 -write fb16.prg fb16
 	c1541 CBM-FileBrowser.d64 -write fb128.prg fb128
-
+	c1541 CBM-FileBrowser.d64 -write ../../resources/silence-c64-c128.prg silence-c64-c128
 c1541:
 	@which c1541 > /dev/null || (echo "c1541 not found! Please install VICE package." && exit 1)
 
