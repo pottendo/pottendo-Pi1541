@@ -1,10 +1,10 @@
-# pottendo-Pi1541 V2.4
+# pottendo-Pi1541 V3.0
 
 This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the current Circle bare metal library
 
 ## Table of Contents
 
-- [pottendo-Pi1541 V2.4](#pottendo-pi1541-v24)
+- [pottendo-Pi1541 V3.0](#pottendo-pi1541-v30)
   - [Table of Contents](#table-of-contents)
 - [What's pottendo-Pi1541 vs. Pi1541](#whats-pottendo-pi1541-vs-pi1541)
   - [News V3.0 vs. V2.4](#news-v30-vs-v24)
