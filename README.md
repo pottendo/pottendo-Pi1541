@@ -1,10 +1,10 @@
-# pottendo-Pi1541 V2.4
+# pottendo-Pi1541 V3.1Beta
 
 This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the current Circle bare metal library
 
 ## Table of Contents
 
-- [pottendo-Pi1541 V2.4](#pottendo-pi1541-v24)
+- [pottendo-Pi1541 V3.1Beta](#pottendo-pi1541-v31beta)
   - [Table of Contents](#table-of-contents)
 - [What's pottendo-Pi1541 vs. Pi1541](#whats-pottendo-pi1541-vs-pi1541)
   - [News V3.1 vs. V3.0](#news-v31-vs-v30)
@@ -88,6 +88,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 1
+- Improved LCD locking, I2C handling, should avoid pixel artifacts
 - Fix fetch proxy bugs/crashes
 - CSDb search menu, AI assisted code based on @skyie's alternativ GUI code, credits to @skyie
 - Improved/fixed m8520 emulator (fixes colour_spectrum demo on D71/D81), credits to @Firelight

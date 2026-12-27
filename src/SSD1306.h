@@ -98,12 +98,12 @@ public:
 	void PlotImage(const unsigned char * source);
 
 protected:
-	void SendCommand(u8 command);
-	void SendData(u8 data);
-	void SendDataLong(void* data, u8 length);
+	bool SendCommand(u8 command);
+	bool SendData(u8 data);
+	bool SendDataLong(const void* data, u8 length);
 
 	void Home();
-	void SetDataPointer(u8 row, u8 col);
+	bool SetDataPointer(u8 row, u8 col);
 
 //	unsigned char frame[SSD1306_128x64_BYTES];
 //	unsigned char oldFrame[SSD1306_128x64_BYTES];

@@ -45,6 +45,8 @@ extern "C"
 #endif
 
 extern u8 globalDeviceID;
+extern void AcquireLCDLock(u32 line);
+extern void ReleaseLCDLock();
 
 #if !defined (CMDHD_SUPPORT)
 bool lcdDriveFrontDirty = false; // just a dummy to make the linker happy
@@ -175,6 +177,8 @@ bool DiskCaddy::Insert(const FILINFO* fileInfo, bool readOnly)
 #if !defined(__PICO2__)
 		if (screenLCD)
 		{
+			// LCD LOCK: serialize image-load messages with the status updater.
+			AcquireLCDLock(__LINE__);
 			RGBA BkColour = RGBA(0, 0, 0, 0xFF);
 			screenLCD->Clear(BkColour);
 			x = 0;
@@ -186,6 +190,7 @@ bool DiskCaddy::Insert(const FILINFO* fileInfo, bool readOnly)
 			snprintf(buffer, 256, "%s                ", fileInfo->fname);
 			screenLCD->PrintText(false, x, y, buffer, RGBA(0xff, 0xff, 0xff, 0xff), red);
 			screenLCD->SwapBuffers();
+			ReleaseLCDLock();
 		}
 #endif
 		UINT bytesRead;
@@ -437,6 +442,8 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 #if !defined(__PICO2__) && !defined(ESP32)
 	if (screenLCD)
 	{
+		// LCD LOCK: keep the caddy/header redraw and transfer atomic.
+		AcquireLCDLock(__LINE__);
 		unsigned numberOfImages = GetNumberOfImages();
 		unsigned numberOfDisplayedImages = (screenLCD->Height()/screenLCD->GetFontHeight())-1;
 		unsigned caddyIndex;
@@ -501,6 +508,7 @@ void DiskCaddy::ShowSelectedImage(u32 index)
 		}
 		screenLCD->SwapBuffers();
 		lcdDriveFrontDirty = true;
+		ReleaseLCDLock();
 	}
 #endif
 }

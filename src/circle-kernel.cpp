@@ -253,6 +253,7 @@ CKernel::CKernel(void) :
 	version_extra[0] = '\0';
 	IPString = "no IP";
 	DEBUG_LOG("%s: CKernel initialized, KERNEL_STACK_SIZE = 0x%08x, TASK_STACK_SIZE = 0x%08x", __FUNCTION__, KERNEL_STACK_SIZE, TASK_STACK_SIZE);
+	DEBUG_LOG("%s: compiled on %s", __FUNCTION__, __DATE__ " " __TIME__);
 }
 
 static void monitorhandler(TSystemThrottledState CurrentState, void *pParam)
@@ -303,6 +304,8 @@ boolean CKernel::Initialize (void)
 extern ScreenLCD *screenLCD;
 extern DiskCaddy diskCaddy;
 extern CSpinLock core0RefreshingScreen;
+extern void AcquireLCDLock(u32 line);
+extern void ReleaseLCDLock();
 CSpinLock emuSpinLock;
 
 TShutdownMode CKernel::Run(void)
@@ -570,10 +573,11 @@ static void display_temp(unsigned int temp)
 #if 1
 	char buf[128];
 	sprintf(buf, " %dC", temp);
-	//core0RefreshingScreen.Acquire();
+	// LCD LOCK: serialize the headless temperature update.
+	AcquireLCDLock(__LINE__);
 	screenLCD->PrintText(false, 8 * 12, 0, buf, TextColour, BkColour);
 	screenLCD->SwapBuffers();
-	//core0RefreshingScreen.Release();
+	ReleaseLCDLock();
 #endif	
 	//DEBUG_LOG("%s: temp = %d", __FUNCTION__, temp / 1000);
 }
@@ -917,7 +921,6 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 				DEBUG_LOG("%s: drive start disabled by options", __FUNCTION__);
 				if (screenLCD)
 				{
-					screenLCD->Clear(0);
 					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
 				}
 				core1activated = 0;
@@ -939,7 +942,6 @@ void Pi1541Cores::Run(unsigned int core)			/* Virtual method */
 				core1activated = 0;
 				if (screenLCD)
 				{
-					screenLCD->Clear(0);
 					DisplayMessage(0,0,true,"Drive disabled", 0xffffff, 0);
 				}
 			} while (true);

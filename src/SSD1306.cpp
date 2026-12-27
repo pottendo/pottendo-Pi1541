@@ -98,35 +98,35 @@ void SSD1306::InitHardware()
 		SendCommand(SSD1306_CMD_DEACTIVATE_SCROLL);	// 0x2E
 }
 
-void SSD1306::SendCommand(u8 command)
+bool SSD1306::SendCommand(u8 command)
 {
 	char buffer[2];
 
 	buffer[0] = SSD1306_CONTROL_REG;
 	buffer[1] = command;
 
-	RPI_I2CWrite(BSCMaster, address, buffer, sizeof(buffer));
+	return RPI_I2CWrite(BSCMaster, address, buffer, sizeof(buffer)) != 0;
 }
 
-void SSD1306::SendData(u8 data)
+bool SSD1306::SendData(u8 data)
 {
 	char buffer[2];
 
 	buffer[0] = SSD1306_DATA_REG;
 	buffer[1] = data;
 
-	RPI_I2CWrite(BSCMaster, address, buffer, sizeof(buffer));
+	return RPI_I2CWrite(BSCMaster, address, buffer, sizeof(buffer)) != 0;
 }
 
 //We can send up to 16 bytes to the i2c bus
-void SSD1306::SendDataLong(void* data, u8 length)
+bool SSD1306::SendDataLong(const void* data, u8 length)
 {
-	char buffer[15];
+	char buffer[16];
 
 	buffer[0] = SSD1306_DATA_REG;
 	memcpy(&buffer[1], data, length);
 
-	RPI_I2CWrite(BSCMaster, address, buffer, ++length);
+	return RPI_I2CWrite(BSCMaster, address, buffer, length + 1) != 0;
 }
 
 void SSD1306::Home()
@@ -134,7 +134,7 @@ void SSD1306::Home()
 	SetDataPointer(0, 0);
 }
 
-void SSD1306::SetDataPointer(u8 page, u8 col)
+bool SSD1306::SetDataPointer(u8 page, u8 col)
 {
 	if (col > width-1) { col = width-1; }
 	if (page > height/8-1) { page = height/8-1; }
@@ -142,9 +142,11 @@ void SSD1306::SetDataPointer(u8 page, u8 col)
 	if (type == LCD_1106_128x64)
 		col += 2;	// sh1106 uses columns 2..129
 
-	SendCommand(SSD1306_CMD_SET_PAGE | page);		// 0xB0 page address
-	SendCommand(SSD1306_CMD_SET_COLUMN_LOW | (col & 0xf));	// 0x00 column address lower bits
-	SendCommand(SSD1306_CMD_SET_COLUMN_HIGH | (col >> 4));	// 0x10 column address upper bits
+	if (!SendCommand(SSD1306_CMD_SET_PAGE | page))		// 0xB0 page address
+		return false;
+	if (!SendCommand(SSD1306_CMD_SET_COLUMN_LOW | (col & 0xf)))	// 0x00 column address lower bits
+		return false;
+	return SendCommand(SSD1306_CMD_SET_COLUMN_HIGH | (col >> 4));	// 0x10 column address upper bits
 }
 
 void SSD1306::RefreshScreen()
@@ -203,20 +205,23 @@ void SSD1306::RefreshPage(u32 page)
 
 	if (new_start >= 0)
 	{
-		SetDataPointer(page, new_start-start);
+		if (!SetDataPointer(page, new_start-start))
+			return;
 		new_end++;
 		while (new_start < new_end)
 		{
 			i = (new_end-new_start < 15) ? new_end-new_start : 15;
 			if (i == 1)
 			{
-				SendData(frame[new_start]);
+				if (!SendData(frame[new_start]))
+					return;
 				oldFrame[new_start] = frame[new_start];
 			}
 			else // Use the ability to send up to 16 byte in a row
 				 // (1 for command and 15 for data)
 			{
-				SendDataLong(&frame[new_start],i);
+				if (!SendDataLong(&frame[new_start],i))
+					return;
 				memcpy(&oldFrame[new_start], &frame[new_start],i);
 			}
 			new_start += i;
@@ -227,7 +232,7 @@ void SSD1306::RefreshPage(u32 page)
 void SSD1306::ClearScreen()
 {
 	memset(frame, 0, sizeof_frame);
-	//memset(oldFrame, 0xff, sizeof_frame);	// to force update
+	memset(oldFrame, 0xff, sizeof_frame);
 	RefreshScreen();
 }
 

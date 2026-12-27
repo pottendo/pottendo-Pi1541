@@ -43,6 +43,8 @@ extern IEC_Bus *iec_bus;	/* need dynamic allocation, as printer as its own insta
 extern Options options;
 extern SpinLock core0RefreshingScreen;
 void ScreenLockTaken(u32 line);
+void AcquireLCDLock(u32 line);
+void ReleaseLCDLock();
 extern Pi1541 pi1541;
 #if defined(PI1581SUPPORT)
 extern Pi1581 pi1581;
@@ -108,11 +110,12 @@ void UpdateDriveFrontLED()
 		return;
 	lcdDriveFrontLED = led;
 #if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 100000);
+	// LCD LOCK: protect the LED page from status and browser transfers.
+	AcquireLCDLock(__LINE__ + 100000);
 #endif
 	DrawDriveFrontLED(led, true);
 #if not defined(EXPERIMENTALZERO)
-	ScreenLockTaken(0); core0RefreshingScreen.Release();
+	ReleaseLCDLock();
 #endif
 }
 

@@ -69,6 +69,7 @@ public:
 	public:
 		BrowsableListView(BrowsableList* list, InputMappings* inputMappings, ScreenBase* screen, u32 columns, u32 rows, u32 positionX, u32 positionY, bool lcdPgUpDown)
 			: list(list)
+			, offset(0)
 			, inputMappings(inputMappings)
 			, screen(screen)
 			, columns(columns)

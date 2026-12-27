@@ -51,6 +51,8 @@ extern Options options;
 
 extern void GlobalSetDeviceID(u8 id);
 extern void CheckAutoMountImage(EXIT_TYPE reset_reason , FileBrowser* fileBrowser);
+extern void AcquireLCDLock(u32 line);
+extern void ReleaseLCDLock();
 
 extern bool SwitchDrive(const char* drive);
 extern int numberOfUSBMassStorageDevices;
@@ -167,6 +169,11 @@ void FileBrowser::BrowsableListView::RefreshLine(u32 entryIndex, u32 x, u32 y, b
 
 void FileBrowser::BrowsableListView::Refresh()
 {
+	bool lcdLocked = screen->IsLCD();
+	if (lcdLocked)
+		// LCD LOCK: keep the row updates and transfer as one browser redraw.
+		AcquireLCDLock(__LINE__);
+
 	u32 index;
 	u32 entryIndex;
 	u32 x = positionX;
@@ -174,12 +181,16 @@ void FileBrowser::BrowsableListView::Refresh()
 
 	highlightScrollOffset = 0;
 
-	// Ensure the current selection is visible
-	if (list->currentIndex - offset >= rows)
+	// Keep every view on the page containing the current selection. This also
+	// handles a wrap from the end of the list back to the first entry, where
+	// page-only views do not change the shared currentIndex themselves.
+	if (list->currentIndex < offset)
 	{
-		//DEBUG_LOG("CI= %d O = %d R = %d\r\n", list->currentIndex, offset, rows);
+		offset = list->currentIndex;
+	}
+	else if (list->currentIndex - offset >= rows)
+	{
 		offset = list->currentIndex - rows + 1;
-		if ((int)offset < 0) offset = 0;
 	}
 
 	for (index = 0; index < rows; ++index)
@@ -191,6 +202,8 @@ void FileBrowser::BrowsableListView::Refresh()
 	}
 
 	screen->SwapBuffers();
+	if (lcdLocked)
+		ReleaseLCDLock();
 }
 
 void FileBrowser::BrowsableListView::RefreshHighlightScroll()
@@ -256,9 +269,14 @@ void FileBrowser::BrowsableListView::RefreshHighlightScroll()
 		u32 y = positionY;
 		y += rowIndex * screen->GetFontHeight ();
 
+		bool lcdLocked = screen->IsLCD();
+		if (lcdLocked)
+			// LCD LOCK: keep a scrolling row coherent with other refreshes.
+			AcquireLCDLock(__LINE__);
 		RefreshLine(list->currentIndex, 0, y, true);
-
 		screen->RefreshRows(rowIndex, 1);
+		if (lcdLocked)
+			ReleaseLCDLock();
 	}
 }
 
@@ -276,7 +294,8 @@ bool FileBrowser::BrowsableListView::CheckBrowseNavigation(bool pageOnly)
 				list->currentIndex++;
 				list->SetCurrent();
 			}
-			if (list->currentIndex >= (offset + rows) && (list->currentIndex < list->entries.size()))
+			if (list->currentIndex >= (offset + rows) &&
+				list->currentIndex < list->entries.size())
 				offset++;
 			dirty = true;
 		}
@@ -299,7 +318,7 @@ bool FileBrowser::BrowsableListView::CheckBrowseNavigation(bool pageOnly)
 				list->currentIndex--;
 				list->SetCurrent();
 			}
-			if ((offset > 0) && (list->currentIndex < offset))
+			if (offset > 0 && list->currentIndex < offset)
 				offset--;
 			dirty = true;
 		}
@@ -408,12 +427,15 @@ void FileBrowser::ShowRomName()
 #endif
 	if (screenLCD)
 	{
+		// LCD LOCK: protect ROM-name redraws from the status updater.
+		AcquireLCDLock(__LINE__);
 		x = 0;
 		y = 0;
 
 		snprintf(buffer, 256, "%s", cmdhdRomName);
 		screenLCD->PrintText(false, x, y, buffer, textColour, bgColour);
 		screenLCD->SwapBuffers();
+		ReleaseLCDLock();
 	}
 }
 #endif
@@ -588,7 +610,7 @@ FileBrowser::FileBrowser(InputMappings* inputMappings, DiskCaddy* diskCaddy, ROM
 
 	if (rows < 1)
 		rows = 1;
-
+	DEBUG_LOG("%s: Adding main screen view with columns=%d, rows=%d, position=(%d, %d)", __FUNCTION__, columns, rows, positionX, positionY);
 	folder.AddView(screenMain, inputMappings, columns, rows, positionX, positionY, false);
 
 	positionX = screenMain->ScaleX(screenMain->Width() - PNG_WIDTH);
@@ -605,6 +627,8 @@ FileBrowser::FileBrowser(InputMappings* inputMappings, DiskCaddy* diskCaddy, ROM
 		u32 positionX = 0;
 		u32 positionY = 0;
 
+		DEBUG_LOG("%s: Adding LCD screen (%dx%d) view with columns=%d, rows=%d, position=(%d, %d)", 
+			__FUNCTION__, screenLCD->Width(), screenLCD->Height(), columns, rows, positionX, positionY);
 		folder.AddView(screenLCD, inputMappings, columns, rows, positionX, positionY, true);
 	}
 	//f_chdir("/1541");
@@ -1181,6 +1205,8 @@ void FileBrowser::DisplayDHDInfo(const char* imagePath, u32 sizeInSectors, const
 #endif
 	if (screenLCD)
 	{
+		// LCD LOCK: protect image-info redraws from the status updater.
+		AcquireLCDLock(__LINE__);
 		RGBA BkColour = RGBA(0, 0, 0, 0xFF);
 		screenLCD->Clear(BkColour);
 		// Belt and braces: callers should always pass a name, but this is the
@@ -1188,6 +1214,7 @@ void FileBrowser::DisplayDHDInfo(const char* imagePath, u32 sizeInSectors, const
 		if (filenameForIcon)
 			screenLCD->PrintText(false, 0, 0, (char*)filenameForIcon, RGBA(0xff, 0xff, 0xff, 0xff), BkColour);
 		screenLCD->SwapBuffers();
+		ReleaseLCDLock();
 	}
 }
 #endif
@@ -1698,6 +1725,8 @@ void FileBrowser::ShowDeviceAndROM( const char* ROMName )
 #endif
 	if (screenLCD)
 	{
+		// LCD LOCK: protect the device/ROM row from status and caddy redraws.
+		AcquireLCDLock(__LINE__);
 		x = 0;
 		y = 0;
 		// The OLED is 16 characters wide. PlotText() only overwrites the
@@ -1718,6 +1747,7 @@ void FileBrowser::ShowDeviceAndROM( const char* ROMName )
 
 		screenLCD->PrintText(false, x, y, lcdLine, textColour, bgColour);
 		screenLCD->SwapBuffers();
+		ReleaseLCDLock();
 	}
 }
 

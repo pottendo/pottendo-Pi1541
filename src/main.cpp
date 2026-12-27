@@ -197,6 +197,24 @@ void ScreenLockTaken(u32 line)
 }
 unsigned SpinLockMicros(void) { return read32(ARM_SYSTIMER_CLO); }
 #endif
+void AcquireLCDLock(u32 line)
+{
+	//DEBUG_LOG("%s: Acquiring LCD lock at line %d", __FUNCTION__, line);
+#if not defined(EXPERIMENTALZERO)
+	// LCD LOCK: acquire/release this around complete LCD frame updates.
+	core0RefreshingScreen.Acquire();
+	ScreenLockTaken(line);
+#endif
+}
+
+void ReleaseLCDLock()
+{
+	//DEBUG_LOG("%s: Releasing LCD lock", __FUNCTION__);
+#if not defined(EXPERIMENTALZERO)
+	ScreenLockTaken(0);
+	core0RefreshingScreen.Release();
+#endif
+}
 unsigned int screenWidth = 1024;
 unsigned int screenHeight = 768;
 
@@ -466,9 +484,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 {
 	if (screenLCD)
 	{
-#if not defined(EXPERIMENTALZERO)
-		core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
-#endif
+		AcquireLCDLock(__LINE__);
 
 		iec_bus->WaitMicroSeconds(100);
 
@@ -563,9 +579,7 @@ void UpdateLCD(const char* track, unsigned temperature)
 		}
 
 		iec_bus->WaitMicroSeconds(100);
-#if not defined(EXPERIMENTALZERO)
-		ScreenLockTaken(0); core0RefreshingScreen.Release();
-#endif
+		ReleaseLCDLock();
 	}
 }
 
@@ -629,7 +643,8 @@ void UpdateLCDLamps(void)
 	                     narrow[5] = "D9";
 	                     narrow[6] = "GEOS";
 
-	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
+	// LCD LOCK: protect the complete lamp redraw from browser/caddy updates.
+	AcquireLCDLock(__LINE__);
 	iec_bus->WaitMicroSeconds(100);
 
 	u32 lampRows;
@@ -693,7 +708,7 @@ void UpdateLCDLamps(void)
 	lcdTrackRow = (rows > lampRows) ? lampRows : 0;
 
 	iec_bus->WaitMicroSeconds(100);
-	ScreenLockTaken(0); core0RefreshingScreen.Release();
+	ReleaseLCDLock();
 #endif
 }
 
@@ -1439,13 +1454,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 	if (numberOfImagesMax > 10)
 		numberOfImagesMax = 10;
 
-#if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
-#endif
 	diskCaddy.Display();
-#if not defined(EXPERIMENTALZERO)
-	ScreenLockTaken(0); core0RefreshingScreen.Release();
-#endif
 
 	inputMappings->directDiskSwapRequest = 0;
 	// Force an update on all the buttons now before we start emulation mode. 
@@ -1799,13 +1808,7 @@ EXIT_TYPE __not_in_flash_func(Emulate1571) (FileBrowser* fileBrowser)
 	if (numberOfImagesMax > 10)
 		numberOfImagesMax = 10;
 
-#if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
-#endif
 	diskCaddy.Display();
-#if not defined(EXPERIMENTALZERO)
-	ScreenLockTaken(0); core0RefreshingScreen.Release();
-#endif
 
 	inputMappings->directDiskSwapRequest = 0;
 	// Force an update on all the buttons now before we start emulation mode. 
@@ -2245,13 +2248,7 @@ void F81Reset();
 	if (numberOfImagesMax > 10)
 		numberOfImagesMax = 10;
 
-#if not defined(EXPERIMENTALZERO)
-	core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
-#endif
 	diskCaddy.Display();
-#if not defined(EXPERIMENTALZERO)
-	ScreenLockTaken(0); core0RefreshingScreen.Release();
-#endif
 
 	inputMappings->directDiskSwapRequest = 0;
 	// Force an update on all the buttons now before we start emulation mode. 
@@ -2560,9 +2557,6 @@ void __not_in_flash_func(emulator)(void)
 			iec_bus->Reset();
 
 			iec_bus->LetSRQBePulledHigh();
-#if not defined(EXPERIMENTALZERO)
-			core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
-#endif
 			iec_bus->WaitMicroSeconds(100);
 
 			roms.ResetCurrentROMIndex();
@@ -2572,9 +2566,6 @@ void __not_in_flash_func(emulator)(void)
 			fileBrowser->ClearSelections();
 
 			fileBrowser->RefeshDisplay(); // Just redisplay the current folder.
-#if not defined(EXPERIMENTALZERO)
-			ScreenLockTaken(0); core0RefreshingScreen.Release();
-#endif
 			selectedViaIECCommands = false;
 
 			inputMappings->Reset();
@@ -2933,6 +2924,7 @@ extern int mount_new;
 			SwapLogWrite();
 #endif
 #if not defined(EXPERIMENTALZERO)
+			// LCD LOCK: protect the caddy save/clear sequence.
 			// Not for ever: a lock that is never given back hung the whole Pi
 			// here (network too). Log who has it and carry on.
 			bool screenLocked = true;
@@ -2960,7 +2952,17 @@ extern int mount_new;
 			SWAPLOG("  screen lock taken, emptying the caddy\r\n");
 			SwapLogWrite();
 #endif
-			if (diskCaddy.Empty())
+			bool caddyWasDirty = diskCaddy.Empty();
+#if not defined(EXPERIMENTALZERO)
+			// LCD LOCK: release before waiting for IEC reset or refreshing
+			// the browser; both can outlive or recursively use this lock.
+			if (screenLocked)
+			{
+				ScreenLockTaken(0);
+				core0RefreshingScreen.Release();
+			}
+#endif
+			if (caddyWasDirty)
 				iec_bus->WaitMicroSeconds(2 * 1000000);
 #if defined(CMDHD_SUPPORT)
 			SWAPLOG("  caddy emptied, waiting for the reset to end\r\n");
@@ -2982,9 +2984,6 @@ extern int mount_new;
 			SwapLogWrite();
 #endif
 
-#if not defined(EXPERIMENTALZERO)
-			if (screenLocked) { ScreenLockTaken(0); core0RefreshingScreen.Release(); }
-#endif
 		}
 	}
 	delete fileBrowser;
@@ -3513,13 +3512,14 @@ void DisplayMessage(int x, int y, bool LCD, const char* message, u32 textColour,
 	{
 		RGBA BkColour = RGBA(0, 0, 0, 0xFF);
 
-		core0RefreshingScreen.Acquire(); ScreenLockTaken(__LINE__ + 0);
+		// LCD LOCK: serialize transient messages with all other LCD updates.
+		AcquireLCDLock(__LINE__);
 
 		screenLCD->Clear(BkColour);
 		screenLCD->PrintText(false, x, y, (char*)message, textColour, backgroundColour);
 		screenLCD->SwapBuffers();
 
-		ScreenLockTaken(0); core0RefreshingScreen.Release();
+		ReleaseLCDLock();
 	}
 #else
 	RGBA BkColour = RGBA(0, 0, 0, 0xFF);
