@@ -211,6 +211,8 @@ However, the code compiles and runs in principle on those platforms; due to the 
 
 For Pi3B models there're further parameters set in `config.txt`: `temp_soft_limit=70` and `temp_limit=80`. PI3B+3A+'s protect themselves by down-clocking from 1400MHz to 1200MHz when reaching the `temp_soft_limit`. This may degrade compatibility for complex fast-loaders.
 
+A small program `silence-c64-c128.prg` is provided to silence potential drives on the bus. This is especially useful for C128D users, who want to load sophisticated fast-loading programs from pottendo-Pi1541, which are unhappy if more than a single drive is present on the bus.
+
 ## What will not come
 
 - PiZero support for circle, as it doesn't make sense due to lack of network support

@@ -225,6 +225,7 @@ EOF
     # finally populate options.txt, config.txt and other stuff
     cd ${base}
     cp resources/hd0.zip ${RELEASE}/1541/cmd-images
+    cp resources/silence-c64-c128.prg ${RELEASE}/1541
     cp options.txt config.txt ${RELEASE}
     wget https://cbm-pi1541.firebaseapp.com/fb.d64 -O ${RELEASE}/1541/fb.d64
     cd CBM-FileBrowser_v1.6/sources
