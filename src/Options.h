@@ -186,6 +186,7 @@ public:
 	inline void SetPrDriver(char *drv) { strncpy(prdriver, drv, 15); }
 	inline unsigned int GetPrSound(void) const { return PrinterSound; }
 	inline const char *GetPrHost(void) const { return prhost; }
+	inline const int GetFullWebLog(void) const { return FullWebLog; }
 #endif	
 
 	// Page up and down will jump a different amount based on the maximum number rows displayed.
@@ -319,6 +320,7 @@ private:
 	char prdriver[16];
 	unsigned int PrinterSound;
 	char prhost[32];
+	int FullWebLog;
 #endif	
 };
 #endif

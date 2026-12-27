@@ -65,7 +65,7 @@ A web-server has been added which features the WebUI:
 - CSDb search, download and install menu
 - Optional CMDUI, enable SWAP (as provided by CMD-HD) for 1541/1571/1581 emulators, credits to @Firelight
 - Support edit of _options.txt_, _config.txt_ and _.LST_ files
-- Some parameters can be chung during runtime via WebUI: Drive enables, Drive ID, etc.
+- Some parameters can be changed during runtime via WebUI: Drive enables, Drive ID, etc.
 - Update Pi1541 files like _options.txt_, _config.txt_, _Pi1541 kernel_
 - View & Download log-messages
 - Easier handling for switching device IDs and ROMs via long-press of BACK and INSERT (in IEC Emulation mode)
@@ -88,6 +88,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 1
+- New option 'FullWebLog' - enables full tracing in weblog, 0 by default
 - Improved LCD locking, I2C handling, should avoid pixel artifacts
 - Fix fetch proxy bugs/crashes
 - CSDb search menu, AI assisted code based on @skyie's alternativ GUI code, credits to @skyie
@@ -287,6 +288,7 @@ The following options control new functions available:
 | PrinterSound | 0 or 1 | enable DMA sound output on the Pi's 3.5mm jack | 0 ||
 | PrinterName | ipp-uri | enables direct printing when specifying a printer name or its IP address prefixed with `ipps://` or `ipp://`|| `ipps://` should work for modern printers |
 | TZ          | e.g. 2.0 | set the timezone relative to UTC, CEST = 2.0, NewYork/US = -5.0, Delhi/In = 5.5 |2.0||
+| FullWebLog | 0 or 1 | if enabled all httpd requests are log in the weblog | 0 | these messages clutter up the log, so disabled by default |
 | netEthernet | 0, 1, 2 | enable Ethernet network: 0: no network, 1: enable at startup, 2: configure but don't start (use ENTER longpress to enable later) |0||
 | netWifi     | 0, 1, 2 | enable WiFi network: 0: no network, 1: enable at startup, 2: configure but don't start (use WebUI to enable later) |0||
 | maxContentSize | value | max memory in kB for webserver | 1000 | range from 256 to 4000 |
@@ -334,6 +336,9 @@ PrinterDriver = mps803
 PrinterSound = 1
 // Direct print Support, network name or IP address of your printer
 // PrinterName = my-printer.echt.org
+
+// Weblog
+FullWebLog = 0
 
 // ---------------------------------------------------------------------------
 // CMD HD

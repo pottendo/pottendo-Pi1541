@@ -458,11 +458,27 @@ void CKernel::log_web(const char *t)
 		int tz;
 		while (mLogger.ReadEvent(&sev, src, msg, &tm, &mtm, &tz) != FALSE)
 		{
+			static bool httplogs = false;
+			static uint32_t http_log_count = 0;
 			char buf[80], buf2[84];
 			struct tm *lt = localtime(&tm);
 	        strftime(buf, sizeof(buf), "%b %e %X", lt);
 			snprintf(buf2, sizeof(buf2), "%s.%02u", buf, mtm % 1000);
-			logger.log((std::string(src) + ":" + std::string(msg)).c_str(), buf2);
+			if (!options.GetFullWebLog() && (strncmp(src, "httpd", 5) == 0))
+			{
+				httplogs = true;
+				http_log_count++;
+			}
+			else 
+			{
+				httplogs = false;
+				if (http_log_count > 0)
+				{
+					logger.log((std::string("httpd: skipped ") + std::to_string(http_log_count) + " messages").c_str(), buf2);
+					http_log_count = 0;
+				}
+				logger.log((std::string(src) + ":" + std::string(msg)).c_str(), buf2);
+			}
 		}
 	}
 }

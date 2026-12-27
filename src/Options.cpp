@@ -197,6 +197,7 @@ Options::Options(void)
 	, TZ(2.0)
 	, printer(0)
 	, PrinterSound(0)
+	, FullWebLog(0)
 #endif	
 {
 	autoMountImageName[0] = 0;
@@ -338,6 +339,7 @@ void Options::Process(char* buffer)
 		ELSE_CHECK_FLOAT_OPTION(TZ)
 		ELSE_CHECK_DECIMAL_OPTION(printer)
 		ELSE_CHECK_DECIMAL_OPTION(PrinterSound)
+		ELSE_CHECK_DECIMAL_OPTION(FullWebLog)
 		else if ((strcasecmp(pOption, "PrinterPath") == 0))
 		{
 			strncpy(prpath, pValue, 255);
