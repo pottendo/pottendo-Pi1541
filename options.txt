@@ -205,8 +205,8 @@ IgnoreReset = 0
 
 // This option will display the temperature of the Pi's CPU.
 // It should be <60C anything above 75C is bad and you should consider active cooling
-DisplayTemperature = 0  // may impact compatibility / timing of emulation
-DisableHDMI = 0         // same as headLess, compatibility with recent Pi1541 (>V1.24), better set to 1 on Pi0s and small mem Pis (Pi3A+)
+DisplayTemperature = 0  // may impact compatibility / timing of emulation, recommended to set to 0 unless temperature analysis
+DisableHDMI = 1         // may impact compatibility / timing of emulation, better set to 1 (especially on Pi0s and small mem Pis (Pi3A+))
 // This option displays the IEC bus activity on the bottom of the Pi's screen
 HDMIGraphIEC = 1        // only if HDMI is enabled, don't use on on PiZero2
 HDMIDisplayIECActivity = 1    // only if HDMI is enabled
