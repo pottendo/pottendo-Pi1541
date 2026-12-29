@@ -27,6 +27,12 @@ public:
 	ROMs() :
 		currentROMIndex(0)
 	{
+		memset(ROMImages, 0, sizeof(ROMImages));
+		memset(ROMNames, 0, sizeof(ROMNames));
+		memset(ROMValid, 0, sizeof(ROMValid));
+		memset(ROMHash, 0, sizeof(ROMHash));
+		memset(ROMMask, 0, sizeof(ROMMask));
+		longestRomNameLen = 0;
 	}
 
 	void SelectROM(const char* ROMName);
