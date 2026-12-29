@@ -89,6 +89,7 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ## News V3.1 vs. V3.0
 
 ### V3.1Beta 2
+- Show 1541 classic logo in CMD-UI mode, when D64 is mounted
 - Added AutoJiffy option. See below.
   
 ### V3.1Beta 1
