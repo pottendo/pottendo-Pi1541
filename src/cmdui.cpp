@@ -70,8 +70,9 @@ volatile u8 cmdhdOwnDevice = 0;
 bool lcdDriveFrontPending = false;
 
 // The drive LED in the picture: on while reading or writing, and blinking on
-// an error, because it simply follows the emulated drive's own LED. Both
-// pictures have it in page 5 (y 40-47). Caller holds core0RefreshingScreen.
+// an error, because it simply follows the emulated drive's own LED. The 1541
+// classic indicator is in page 6; the other pictures use page 5.
+// Caller holds core0RefreshingScreen.
 void DrawDriveFrontLED(bool on, bool refresh)
 {
 	u32 x0, x1, y0, y1;
@@ -79,22 +80,27 @@ void DrawDriveFrontLED(bool on, bool refresh)
 	{
 		x0 = 20; x1 = 24; y0 = 41; y1 = 42;	// inside the activity LED outline
 	}
+	else if (emulating == EMULATING_1571)
+	{
+		x0 = 10; x1 = 14; y0 = 43; y1 = 44;	// between the 1571 LED's lines
+	}
 	else
 	{
-		x0 = 10; x1 = 14; y0 = 43; y1 = 44;	// between the 1541-II LED's lines
+		x0 = 31; x1 = 32; y0 = 48; y1 = 50;	// inside the second 1541 classic indicator
 	}
 	for (u32 y = y0; y <= y1; ++y)
 		for (u32 x = x0; x <= x1; ++x)
 			screenLCD->PlotPixel(x, y, on ? RGBA(0xff, 0xff, 0xff, 0xff) : 0);
 	if (refresh)
-		screenLCD->RefreshPage(5);
+		screenLCD->RefreshPage(y0 >> 3);
 }
 
 // Caller holds core0RefreshingScreen. Only the picture: the one status
 // line (16 pixels of font) sits in the free band above it.
 void DrawDriveFront()
 {
-	screenLCD->PlotRawImage(emulating == EMULATING_1581 ? logo_ssd_1581front : logo_ssd_1541ii, 0, 0, 128, 64);
+	screenLCD->PlotRawImage((emulating == EMULATING_1581) ? logo_ssd_1581front :
+							((emulating == EMULATING_1571) ? logo_ssd_1541ii : logo_ssd_1541classic), 0, 0, 128, 64);
 	DrawDriveFrontLED(iec_bus->OutputLED, false);
 }
 

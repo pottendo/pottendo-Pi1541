@@ -19,6 +19,7 @@
 #ifndef ROMs_H
 #define ROMs_H
 
+#include <string.h>
 #include "types.h"
 
 class ROMs

@@ -326,6 +326,29 @@ extern "C"
 		InterruptSystemConnectIRQ(nIRQ, pHandler, pParam);
 	}
 }
+
+// Case-insensitive string comparison for platforms that don't have strcasecmp
+static char *strcasestr(const char *s1, const char *s2)
+{
+	const char *p1 = s1;
+	const char *p2 = s2;
+	if (!*p2)
+		return (char *)p1;
+	while (*p1)
+	{
+		const char *p1_begin = p1;
+		p2 = s2;
+		while (*p1 && *p2 && tolower((unsigned char)*p1) == tolower((unsigned char)*p2))
+		{
+			++p1;
+			++p2;
+		}
+		if (!*p2)
+			return (char *)p1_begin;
+		p1 = p1_begin + 1;
+	}
+	return NULL;
+}
 #endif
 
 // Hooks for FatFs
@@ -435,7 +458,7 @@ void InitialiseLCD()
 		}
 		else if (( height >= 64) && (strcasecmp(options.GetLcdLogoName(), "1541classic") == 0) )
 		{
-			screenLCD->PlotRawImage(logo_ssd_1541classic, 0, 0, width, 64);
+			screenLCD->PlotRawImage(logo_ssd_1541classic_boot, 0, 0, width, 64);
 			logo_done = true;
 		}
 		else if (f_stat(options.GetLcdLogoName(), &filLcdIcon) == FR_OK && filLcdIcon.fsize <= LCD_LOGO_MAX_SIZE)
@@ -531,16 +554,16 @@ void UpdateLCD(const char* track, unsigned temperature)
 			if (swapPendingTarget)
 				snprintf(pending, sizeof(pending), ">%u", (unsigned)swapPendingTarget);
 			if (options.DisplayTemperature())
-				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC", (unsigned)globalDeviceID, pending, track, wp, temperature);
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %02dC %s", (unsigned)globalDeviceID, pending, track, wp, temperature, roms.GetSelectedROMName());
 			else
-				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s", (unsigned)globalDeviceID, pending, track, wp);
+				snprintf(tempBuffer, tempBufferSize, "#%u%s T%s%s %s", (unsigned)globalDeviceID, pending, track, wp, roms.GetSelectedROMName());
 		}
 		else 
 #endif		
 		if (options.DisplayTemperature())
-			snprintf(tempBuffer, tempBufferSize, "%s %02dC", track, temperature);
+			snprintf(tempBuffer, tempBufferSize, "%s %02dC %s", track, temperature, roms.GetSelectedROMName());
 		else
-			snprintf(tempBuffer, tempBufferSize, "%s", track);
+			snprintf(tempBuffer, tempBufferSize, "%s %s", track, roms.GetSelectedROMName());
 
 		// Pad to the full row. These strings are different lengths - "NO INSTALL"
 		// is shorter than "SCANNING 97%" - and PrintText only paints the
