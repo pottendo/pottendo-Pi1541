@@ -169,6 +169,8 @@ public:
 	inline unsigned int RotaryEncoderInvert() const { return rotaryEncoderInvert; }
 
 	inline unsigned int GetHeadLess() const { return headLess; }
+	inline unsigned int GetAutoJiffy() const { return autoJiffy; }
+	inline void SetAutoJiffy(unsigned int a) { autoJiffy = a; }
 #if defined(__CIRCLE__)
 	inline unsigned int GetNetWifi() const { return netWifi; }
 	inline unsigned int GetNetEthernet() const { return netEthernet; }
@@ -295,7 +297,8 @@ private:
 	unsigned int rotaryEncoderInvert;
 	// headless
 	unsigned int headLess;
-
+	// Automatic Jiffy selection
+	unsigned int autoJiffy;
 #if defined (__CIRCLE__)
 	// WiFi & Networking
 	unsigned int netWifi;

@@ -1450,6 +1450,9 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 	unsigned numberOfImages = diskCaddy.GetNumberOfImages();
 	unsigned numberOfImagesMax = numberOfImages;
 	int exitCyclesRemaining = 0;
+	bool jiffyHostDetected = false;
+	bool jiffyFastDetected = false;
+	bool standardTransferDetected = false;
 
 	if (numberOfImagesMax > 10)
 		numberOfImagesMax = 10;
@@ -1545,6 +1548,30 @@ EXIT_TYPE __not_in_flash_func(Emulate1541) (FileBrowser* fileBrowser)
 				{
 					exitCyclesRemaining = 40000;
 					DEBUG_LOG("%s: Snoop command detected, exiting in %d cycles.", __FUNCTION__, exitCyclesRemaining);
+				}
+			}
+			else if (options.GetAutoJiffy() && !standardTransferDetected)
+			{
+				if (pc == 0xF67F && !jiffyHostDetected)
+				{
+					jiffyHostDetected = true;
+					//DEBUG_LOG("%s: JiffyDOS host handshake accepted", __FUNCTION__);
+					roms.currentROMIndex = 0; // Set to the first ROM when JiffyDOS host is detected
+					fileBrowser->ShowDeviceAndROM(roms.GetSelectedROMName());
+				}
+				else if (pc == 0xE787 && !jiffyFastDetected)
+				{
+					jiffyFastDetected = true;
+					//DEBUG_LOG("%s: JiffyDOS fast transfer active", __FUNCTION__);
+					roms.currentROMIndex = 0; // Set to the first ROM when JiffyDOS host is detected
+					fileBrowser->ShowDeviceAndROM(roms.GetSelectedROMName());
+				}
+				else if (pc == 0xE918 && !standardTransferDetected)
+				{
+					standardTransferDetected = true;
+					//DEBUG_LOG("%s: conventional IEC transfer active", __FUNCTION__);
+					roms.currentROMIndex = 1; // Set to the ROM2 when conventional IEC transfer is detected
+					fileBrowser->ShowDeviceAndROM(roms.GetSelectedROMName());
 				}
 			}
 		}
@@ -1779,6 +1806,13 @@ extern int mount_new;
 #endif
 		}
 	}
+	if (options.GetAutoJiffy())
+	{
+		jiffyHostDetected = jiffyFastDetected = standardTransferDetected = false;
+		roms.currentROMIndex = 0;
+		fileBrowser->ShowDeviceAndROM(roms.GetSelectedROMName());
+	}
+
 	return exitReason;
 }
 
@@ -3362,6 +3396,25 @@ static void CheckOptions()
 		}
 		while (1);
 	}
+	// special handling for autoJiffy
+	if (options.GetAutoJiffy())
+	{
+		// if ROM1 contains some 'jiffy' in the name then attempt to enable autoJiffy
+		if ((roms.ROMNames[0][0] == 0) ||
+			(roms.ROMNames[1][0] == 0) ||
+			(strcasestr((const char *)roms.ROMNames[0], "jiffy") == nullptr))
+		{
+			options.SetAutoJiffy(0);
+			DEBUG_LOG("%s: AutoJiffy disabled: ROM1 '%s' not 'jiffy' or ROM2 empty", 
+				__FUNCTION__, roms.ROMNames[0]);
+		}
+		else
+			DEBUG_LOG("%s: AutoJiffy enabled", __FUNCTION__);
+	}
+	else
+	{
+		DEBUG_LOG("%s: AutoJiffy disabled", __FUNCTION__);
+	}	
 
 	inputMappings->INPUT_BUTTON_ENTER = options.GetButtonEnter();
 	inputMappings->INPUT_BUTTON_UP = options.GetButtonUp();

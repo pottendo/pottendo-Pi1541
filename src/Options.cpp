@@ -187,6 +187,7 @@ Options::Options(void)
 	, rotaryEncoderEnable(0) //ROTARY:
 	, rotaryEncoderInvert(0) //ROTARY:
 	, headLess(0)
+	, autoJiffy(1)
 #if defined(__CIRCLE__)	
 	, netWifi(0)
 	, netEthernet(0)
@@ -329,6 +330,7 @@ void Options::Process(char* buffer)
 		ELSE_CHECK_DECIMAL_OPTION(rotaryEncoderEnable) //ROTARY:
 		ELSE_CHECK_DECIMAL_OPTION(rotaryEncoderInvert) //ROTARY:
 		ELSE_CHECK_DECIMAL_OPTION(headLess)
+		ELSE_CHECK_DECIMAL_OPTION(autoJiffy)
 #if defined(__CIRCLE__)
 		ELSE_CHECK_DECIMAL_OPTION(netWifi)
 		ELSE_CHECK_DECIMAL_OPTION(netEthernet)

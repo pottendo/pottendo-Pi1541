@@ -8,6 +8,7 @@ This is an optional port of Pi1541 (V1.25 Beta F) and PiCMD Emulator to the curr
   - [Table of Contents](#table-of-contents)
 - [What's pottendo-Pi1541 vs. Pi1541](#whats-pottendo-pi1541-vs-pi1541)
   - [News V3.1 vs. V3.0](#news-v31-vs-v30)
+    - [V3.1Beta 2](#v31beta-2)
     - [V3.1Beta 1](#v31beta-1)
 - [Installation](#installation)
   - [Hardware](#hardware)
@@ -87,7 +88,11 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 
 ## News V3.1 vs. V3.0
 
+### V3.1Beta 2
+- Added AutoJiffy option. See below.
+  
 ### V3.1Beta 1
+- Improved head handling in G64, improves compatibility
 - New option 'FullWebLog' - enables full tracing in weblog, 0 by default
 - Improved LCD locking, I2C handling, should avoid pixel artifacts
 - Fix fetch proxy bugs/crashes
@@ -280,6 +285,8 @@ The following options control new functions available:
 | ----------- | ------ | ---------------------------------------- |--------|--------|
 | deviceID | 8, 9, 10, 11 | enable drive by selecting the device ID, use -8, -9,... to prepare but start disabled| 8 | disble for printer-only use case|
 | ROM1571 | string | defines filename for 1571 ROM | "dos1571" ||
+| AutoJiffy | 0 or 1 | AutoJiffy allows automatic switch to ROM2 if host is not running JiffyDOS. | 1 | This improves compatibility, a JiffyDOS drive ROM1 must contain the letters "jiffy" (case insensitive) and ROM2 must contain some alternative ROM. Currently AutoJiffy only supports 1541|
+AutoJiffy = 1
 | D64On1571 | 0 or 1 | if 1, D64 mounts also launch the 1571 emulator | 0 ||
 | SoundOnGPIO | 0 or 1 or -1 | 0: DMA Sound, 1: GPIO Sound, -1: Sound off |0||
 | printer     | 0 or 4,5,6 | enable printer at start by selecting a device ID, use -4, -5, -6 to intialize but don't start |0| can be activated/deactivated via the WebUI, 6 selects mps1520 driver |
@@ -314,7 +321,13 @@ CMD-HD specific options:
 | CMDUI | 0 or 1 | enables alternative UI via buttons | 0 ||
 
 Here a snippet one can add to his `options.txt`:
+
 ```
+// AutoJiffy allows automatic switch to ROM2 if host is not running JiffyDOS. This improves compatibility
+// a JiffyDOS drive ROM1 must contain the letters "jiffy" (case insensitive) and ROM2 must contain some
+// alternative ROM. Currently AutoJiffy only supports 1541
+AutoJiffy = 1
+
 // Reference you 1571 ROM here
 ROM1571 = dos1571
 //ROM1571 = JiffyDOS_1571.bin
@@ -691,6 +704,7 @@ I needed to patch a few compile-time parameters and code workarounds in circle -
 		<tr><td>1541ultimate</td><td>Printer drivers</td><td><a href="https://github.com/GideonZ/1541ultimate">1541ultimate</a></td></tr>
 		<tr><td>@znarF, @svOlli</td><td>HW donation</td><td>F64 members</td></tr>
 		<tr><td>@skyie</td><td>Alternative GUI inspiration for CSDb search, used to feed into AI as starting point</td><td>F64 member</td></tr>
+		<tr><td>@Stefan_h</td><td>Printer testing and support</td><td>F64 member</td></tr>
 		<tr><td>@hgryska, @RetroNynjah, @Bobbel</td><td>some code contributions</td><td>F64 members</td></tr>
 		<tr><td>Claude, MAI Code 2 and other AI models</td><td>AI enabled us to fix the very subtle timing issues, improve overall emulator accuracy, supported in merging printer drivers and CSDb search menu</td><td></td></tr>
 		<tr><td>pottendo</td><td>everything else</td><td><a href="https://github.com/pottendo/pottendo-Pi1541">pottendo-Pi1541</a></td></tr>
