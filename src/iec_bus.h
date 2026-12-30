@@ -493,8 +493,8 @@ public:
 			IEC_Bus::IO_OUT_SPI0_RS.AssignPin(PIGPIO_OUT_SPI0_RS); IEC_Bus::IO_OUT_SPI0_RS.SetMode(GPIOModeOutput);
 
 			IEC_Bus::IO_OUT_ATN.AssignPin(PIGPIO_OUT_ATN); IEC_Bus::IO_OUT_ATN.SetMode(GPIOModeOutput);
-			IEC_Bus::IO_OUT_SOUND.AssignPin(PIGPIO_OUT_SOUND); IEC_Bus::IO_OUT_SOUND.SetMode(GPIOModeOutput);
-			IEC_Bus::IO_OUT_LED.AssignPin(PIGPIO_OUT_LED); IEC_Bus::IO_OUT_LED.SetMode(GPIOModeOutput);
+			IEC_Bus::IO_sound.AssignPin(PIGPIO_OUT_SOUND); IEC_Bus::IO_sound.SetMode(GPIOModeOutput);
+			IEC_Bus::IO_led.AssignPin(PIGPIO_OUT_LED); IEC_Bus::IO_led.SetMode(GPIOModeOutput);
 			IEC_Bus::IO_OUT_CLOCK.AssignPin(PIGPIO_OUT_CLOCK); IEC_Bus::IO_OUT_CLOCK.SetMode(GPIOModeOutput);
 			IEC_Bus::IO_OUT_DATA.AssignPin(PIGPIO_OUT_DATA); IEC_Bus::IO_OUT_DATA.SetMode(GPIOModeOutput);
 			IEC_Bus::IO_OUT_SRQ.AssignPin(PIGPIO_OUT_SRQ); IEC_Bus::IO_OUT_SRQ.SetMode(GPIOModeOutput);						
@@ -811,11 +811,9 @@ public:
 	{
 		unsigned set = 0;
 		unsigned clear = 0;
-		unsigned tmp;
 
 		if (!splitIECLines)
 		{
-			unsigned outputs = 0;
 #if !defined(CIRCLE_GPIO)
 			static const unsigned outlist[4] = {
 				0,
@@ -892,24 +890,19 @@ public:
 				write32(ARM_GPIO_GPSET0, clearlist[sel] | srqSet);
 			}
 #else
-#error "RefreshOuts1581() not implemented for CIRCLE_GPIO"
-#endif
-#if 0			
-			if (AtnaDataSetToOut || DataSetToOut) set |= 1 << PIGPIO_OUT_DATA;
-			else clear |= 1 << PIGPIO_OUT_DATA;
-
-			if (ClockSetToOut) set |= 1 << PIGPIO_OUT_CLOCK;
-			else clear |= 1 << PIGPIO_OUT_CLOCK;
-
-			if (SRQSetToOut) set |= 1 << PIGPIO_OUT_SRQ;	// fast clock is pulled high but we have an inverter in our hardware so to compensate we invert in software now
-			else clear |= 1 << PIGPIO_OUT_SRQ;
-
-			if (!invertIECOutputs) {
-				tmp = set;
-				set = clear;
-				clear = tmp;
+			if (invertIECOutputs)
+			{
+				/*7406 etal - inverters*/
+				set = setlist[sel] | srqSet;
+				clear = clearlist[sel] | srqClr;
 			}
-#endif			
+			else
+			{
+				/*7407 etal - buffers*/
+				set = clearlist[sel] | srqSet;
+				clear = setlist[sel] | srqClr;
+			}
+#endif
 		}
 #if !defined (CIRCLE_GPIO)
 		write32(ARM_GPIO_GPSET0, set);
