@@ -91,6 +91,8 @@ Some discussions, announcements one can find in the Forum64 thread, [here](https
 ### V3.1Beta 2
 - Show 1541 classic logo in CMD-UI mode, when D64 is mounted
 - Added AutoJiffy option. See below.
+internal changes
+- fixed CIRCLE_CPIO, PiCMD will not be supported by CIRCLE_GPIO
   
 ### V3.1Beta 1
 - Improved head handling in G64, improves compatibility
